@@ -31,7 +31,7 @@ features. Document any external service mock explicitly as a mock.
 - Use environment variables or AWS Secrets Manager for secrets; never commit them.
 - Use Alembic migrations for schema changes; never manually alter production schemas.
 - Use a documented mock adapter for local work when an external service requires
-  credentials. No mock adapters are needed by Phase 0.
+  credentials. No external service mock adapters are needed in Phases 0–1.
 
 ## Quality checks
 

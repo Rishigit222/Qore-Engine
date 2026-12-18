@@ -1,4 +1,4 @@
-.PHONY: setup format lint typecheck test check build config
+.PHONY: setup format lint typecheck test check build config serve
 
 setup:
 	uv sync --locked
@@ -26,3 +26,6 @@ build:
 
 config:
 	uv run --locked qx-config
+
+serve:
+	uv run --locked qx-serve

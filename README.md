@@ -1,46 +1,68 @@
 # Project QX — Backend
 
-**Phase 0: repository foundation.** QX is a planned backend-agnostic computational
+**Phase 1: API Gateway (v0.2.0).** QX is a planned backend-agnostic computational
 intelligence platform. The first product, QX Cloud, will address cloud infrastructure
 optimization and MSP operations.
 
-This repository currently provides a typed, validated local configuration, a
-configuration diagnostic, packaging, tooling, CI and tests. It does **not** execute
-optimization problems, start an HTTP server, connect to databases or contact AWS.
+The repository provides a typed foundation and a working FastAPI HTTP gateway.
+It does **not** yet understand problems, execute optimization, connect to a database
+or contact AWS. Health reports reflect this process only.
 
 ## Requirements
 
-- Python 3.12 or newer (local validation performed on 3.12; CI is configured for
-  3.12, 3.13 and 3.14).
-- [uv](https://docs.astral.sh/uv/) 0.13.15 (used to generate the dependency lock).
-- Git.
-- Docker (optional, for the diagnostic container).
+- Python 3.12+ (locally verified on 3.12; CI is configured for 3.12, 3.13 and 3.14).
+- [uv](https://docs.astral.sh/uv/) 0.13.15 (used for the dependency lock).
+- Git; Docker is optional.
 
 ## Quick start
 
-From the project directory, on Windows PowerShell, macOS or Linux:
+From the extracted project directory, on PowerShell, macOS or Linux:
 
 ```sh
 uv sync --locked
 uv run --locked qx-config
+uv run --locked qx-serve
 ```
 
-The command prints the validated, non-secret configuration as JSON and exits.
-It returns status 2 on configuration validation failure. A successful diagnostic
-does not indicate that any external service is healthy.
+The last command starts Uvicorn on loopback, port 8000. In a second terminal:
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8000/api/v1/health/live
+Invoke-RestMethod http://127.0.0.1:8000/api/v1/health/ready
+```
+
+On Linux/macOS, use `curl -i http://127.0.0.1:8000/api/v1/health/ready`.
+
+| Endpoint | Description |
+| --- | --- |
+| `GET /api/v1/health/live` | HTTP process is alive (200) |
+| `GET /api/v1/health/ready` | Gateway lifespan started (200); otherwise 503 |
+| `GET /docs` | Swagger UI (local/test only) |
+| `GET /redoc` | ReDoc (local/test only) |
+| `GET /openapi.json` | OpenAPI contract (local/test only) |
+
+Read the complete [API Gateway contract](docs/api-gateway.md) for response formats,
+error codes, request IDs, readiness semantics and limitations. Swagger UI/ReDoc
+can depend on externally hosted assets; the JSON contract is available locally.
+
+## Configuration
+
+The original `qx-config` and `python -m qx` diagnostics are preserved. They validate
+configuration, print a non-secret JSON allowlist and exit; they do not start
+a server or probe external services. Invalid settings cause exit status 2.
 
 For an explicit local dotenv file, copy the example:
 
 ```powershell
 Copy-Item .env.example .env
 uv run --locked qx-config --env-file .env
+uv run --locked qx-serve --env-file .env
 ```
 
-On macOS/Linux use `cp .env.example .env` instead. The dotenv path is optional and
-must be explicitly provided. Without it, only process environment and defaults
-are read. Process environment overrides a supplied dotenv file. The dotenv file
-is for QX settings only; unknown entries produce a validation failure. Unrelated
-process environment variables are ignored by the settings loader.
+On macOS/Linux use `cp .env.example .env` instead. Without an explicit dotenv path,
+only the process environment and defaults are read. Process environment overrides
+a supplied dotenv file. The dotenv file is for QX settings only; unknown entries
+fail validation. Unrelated process environment variables are ignored.
 
 | Setting | Default | Allowed values |
 | --- | --- | --- |
@@ -48,13 +70,18 @@ process environment variables are ignored by the settings loader.
 | `QX_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL` |
 
 Values are case-sensitive; setting names are case-insensitive. Missing settings
-use their defaults; empty or invalid values fail validation. The log level is a
-configuration field, not yet a configured application logging subsystem.
+use defaults; empty or invalid values fail. The log level controls gateway access
+logs and Uvicorn's lifecycle logger. Local/test environments enable API docs; staging
+and production disable those docs. This setting alone does not harden a deployment.
 
-Do not place credentials in source code, `.env.example`, container layers or
-diagnostic output. Future service credentials will use environment variables or
-AWS Secrets Manager/role-based AWS credential resolution. No service credentials
-are needed in Phase 0.
+`qx-serve --help` describes the bind options; the default is `127.0.0.1:8000`.
+Do not expose the gateway publicly yet. It contains only non-sensitive health
+probes, not protected operations, and has no authentication, rate limiting or TLS.
+Use explicit network bindings only in controlled environments.
+
+Do not commit credentials to source code, dotenv examples or container layers.
+Future service credentials will use environment variables or AWS Secrets Manager/
+role-based AWS credential resolution. No credentials are required in Phases 0–1.
 
 ## Quality checks
 
@@ -66,46 +93,54 @@ uv run --locked pytest --cov=qx --cov-report=term-missing
 uv build
 ```
 
-Ruff is the formatter/linter, mypy runs in strict mode, and pytest exercises unit
-and subprocess-level integration tests. The configured branch coverage gate
-is 90%. On systems with Make, `make check` combines the four quality checks.
-To apply formatting: `uv run --locked ruff format .`.
+Ruff is the formatter/linter, mypy is strict, and pytest covers settings,
+HTTP contracts, middleware, lifespan and a real localhost Uvicorn process.
+The existing branch-aware coverage gate remains 90%. On systems with Make,
+`make check` combines the four checks and `make serve` starts the gateway.
 
 Commit the updated `uv.lock` whenever dependencies change. Use `uv lock` to
-resolve dependency changes and repeat the quality checks. Use `uv sync --locked`
-rather than silently upgrading dependencies.
+resolve changes and repeat the quality checks; use `uv sync --locked` otherwise.
 
 ## Docker
 
 ```sh
-docker build -t qx-foundation:0.1.0 .
-docker run --rm -e QX_ENVIRONMENT=test qx-foundation:0.1.0
+docker build -t qx-gateway:0.2.0 .
+docker run --rm -p 127.0.0.1:8000:8000 qx-gateway:0.2.0
 ```
 
-The image is a non-root, runtime-only **configuration diagnostic** that exits.
-It does not expose ports, run APIs or provision infrastructure. Docker Compose
-and PostgreSQL/Redis services will be introduced alongside modules that actually
-use them rather than running idle services during Phase 0.
+The image definition runs the gateway as a non-root user, using runtime-only
+dependencies and a readiness-based container health check. The original diagnostic
+is still accessible with `docker run --rm qx-gateway:0.2.0 qx-config`.
+
+Docker and GitHub Actions could not execute in the local verification environment;
+see [Phase 1 verification](docs/phase-1.md). Database/queue services and Compose
+configuration will be introduced when actual modules require them.
 
 ## Project structure
 
 ```text
 src/qx/                     Installable, typed Python package
-  config.py                 Validated foundation settings
+  config.py                 Validated immutable settings
   cli.py                    Configuration diagnostic
   __main__.py               python -m qx entry point
-tests/unit/                 Configuration and diagnostic unit tests
-tests/integration/          Real subprocess integration tests
-docs/                       Architecture, engineering decisions, phase report
-.github/workflows/          Automated quality checks and container smoke tests
+  api/
+    app.py                  Composition root and application factory
+    health.py               Liveness, readiness and per-app state
+    schemas.py              Strict HTTP response contracts
+    errors.py               Safe error envelopes and exception handlers
+    middleware.py           Request correlation and failure boundary
+    access_log.py           JSON access records
+    server.py               Uvicorn runner
+tests/unit/                 Configuration, contracts and runner tests
+tests/integration/          ASGI and real subprocess HTTP tests
+docs/                       Architecture, API contract and phase reports
+.github/workflows/          Automated quality and container smoke tests
 ```
 
-See [architecture](docs/architecture.md), [engineering protocol](AGENTS.md) and
-[Phase 0 verification](docs/phase-0.md) for the plan, constraints and actual
-verification results.
+See [architecture](docs/architecture.md), [engineering protocol](AGENTS.md),
+[Phase 0 verification](docs/phase-0.md), and [Phase 1 verification](docs/phase-1.md).
 
 ## Development phases
 
-Only Phase 0 is implemented. Phase 1 (API Gateway) requires explicit owner
-approval before work can start. No module is represented as implemented until
-its real behavior and tests exist.
+Phases 0 and 1 are implemented. Phase 2 (QX-IR) requires explicit owner approval.
+No module is represented as implemented until its actual behavior and tests exist.

@@ -1,1 +1,1 @@
-"""Project QX backend foundation."""
+"""Project QX computational intelligence backend."""

@@ -15,11 +15,11 @@ accidentally relying on repository-root imports. No empty namespaces for future
 components are created. QX's future domain types must not depend on FastAPI,
 SQLAlchemy, vendor SDKs or worker transports.
 
-## Target module boundaries (planned, not implemented)
+## Target module boundaries (gateway implemented; others planned)
 
 | Module | Proposed package | Responsibility |
 | --- | --- | --- |
-| API Gateway | `qx.api` | HTTP transport, auth, validation, errors |
+| API Gateway | `qx.api` | HTTP transport, lifecycle health, request correlation and errors (Phase 1); auth pending |
 | Problem Understanding Service | `qx.understanding` | Natural-language to structured problem |
 | QX-IR | `qx.ir` | Versioned typed contracts and schema |
 | Problem Compiler | `qx.compiler` | Validated representation to executable model |
@@ -38,6 +38,21 @@ Cross-layer contracts are introduced in their approved phases, not as speculativ
 interfaces. In particular, independent verification must not rely solely on
 solver claims or reuse a solver's acceptance function.
 
+## Decision 0002 — versioned HTTP transport boundary
+
+**Status:** Implemented in Phase 1.
+
+FastAPI is composed through `qx.api.app.create_app` with process-local lifespan
+state and strict HTTP response models. The versioned route prefix is
+`/api/v1`. Request IDs, sanitized errors, cache-prevention headers and access
+logs are implemented once at the HTTP boundary. The package version and API
+contract version are independent.
+
+The public surfaces are process health and local/test documentation only.
+Authentication, authorization and deployment perimeter controls are required
+before protected operations are added. No computational schemas or services
+are implied by this layer. See the [API contract](api-gateway.md).
+
 ## Planned dependency introduction
 
 | Dependency | Intended phase |
@@ -54,7 +69,7 @@ solver claims or reuse a solver's acceptance function.
 
 These are planned introduction points, not locked choices for later implementation.
 Dependencies specific to vendors, quantum frameworks and persistence are excluded
-from the Phase 0 runtime lock until there is an actual module and test suite using
+from the Phase 1 runtime lock until there is an actual module and test suite using
 them. That avoids unconditional AWS credentials, transitive SDK/native dependency
 conflicts, and falsely implying enabled quantum functionality.
 

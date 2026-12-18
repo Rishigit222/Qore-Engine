@@ -40,13 +40,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build Phase 0 diagnostic image
-        run: docker build -t qx-foundation:ci .
+      - name: Build Phase 1 gateway image
+        run: docker build -t qx-gateway:ci .
       - name: Run configuration diagnostic
-        run: docker run --rm -e QX_ENVIRONMENT=test qx-foundation:ci
+        run: docker run --rm -e QX_ENVIRONMENT=test qx-gateway:ci qx-config
       - name: Reject invalid configuration
         run: |
           set +e
-          docker run --rm -e QX_LOG_LEVEL=invalid qx-foundation:ci
+          docker run --rm -e QX_LOG_LEVEL=invalid qx-gateway:ci qx-config
           result=$?
           test "$result" -eq 2
+      - name: Smoke-test real container HTTP endpoints
+        run: |
+          docker run -d --name qx-gateway-ci -p 127.0.0.1::8000 qx-gateway:ci
+          trap 'docker rm -f qx-gateway-ci >/dev/null' EXIT
+          address="$(docker port qx-gateway-ci 8000/tcp)"
+          curl --fail --silent --show-error --retry 10 --retry-connrefused --retry-delay 1 --retry-max-time 20 --max-time 3 "http://$address/api/v1/health/ready" | python -c 'import json, sys; data = json.load(sys.stdin); sys.exit(0 if data["status"] == "ready" else 1)'
+          curl --fail --silent --show-error --max-time 3 "http://$address/api/v1/health/live" | python -c 'import json, sys; data = json.load(sys.stdin); sys.exit(0 if data["status"] == "alive" else 1)'

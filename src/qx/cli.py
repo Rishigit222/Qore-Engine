@@ -1,4 +1,4 @@
-"""Configuration diagnostics for developers and the Phase 0 container."""
+"""Configuration diagnostics for developers and operators."""
 
 import argparse
 import json
@@ -21,7 +21,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Validate local configuration; never start application services."""
     parser = argparse.ArgumentParser(
         prog="qx-config",
-        description="Validate QX Phase 0 configuration (no server or solver is started).",
+        description="Validate QX configuration (no server or solver is started).",
     )
     parser.add_argument("--env-file", type=Path, help="Explicit path to a local QX dotenv file.")
     installed_version = version("qx-backend")
