@@ -1,0 +1,60 @@
+# Developer-only stack. Supply credentials through .env or process environment.
+name: project-qx
+
+x-backend-env: &backend-env
+  QX_ENVIRONMENT: ${QX_ENVIRONMENT:-local}
+  QX_LOG_LEVEL: ${QX_LOG_LEVEL:-INFO}
+  QX_DB_HOST: postgres
+  QX_DB_PORT: "5432"
+  QX_DB_NAME: ${QX_DB_NAME:?Set QX_DB_NAME}
+  QX_DB_USER: ${QX_DB_USER:?Set QX_DB_USER}
+  QX_DB_PASSWORD: ${QX_DB_PASSWORD:?Set QX_DB_PASSWORD}
+  QX_DB_SSLMODE: disable
+  QX_DB_CONNECT_TIMEOUT_SECONDS: ${QX_DB_CONNECT_TIMEOUT_SECONDS:-3}
+  QX_DB_STATEMENT_TIMEOUT_MS: ${QX_DB_STATEMENT_TIMEOUT_MS:-3000}
+  QX_DB_POOL_TIMEOUT_SECONDS: ${QX_DB_POOL_TIMEOUT_SECONDS:-3}
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: ${QX_DB_NAME:?Set QX_DB_NAME}
+      POSTGRES_USER: ${QX_DB_USER:?Set QX_DB_USER}
+      POSTGRES_PASSWORD: ${QX_DB_PASSWORD:?Set QX_DB_PASSWORD}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+
+  migrate:
+    build: .
+    image: qx-backend:local
+    environment: *backend-env
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+    healthcheck:
+      disable: true
+
+  backend:
+    build: .
+    image: qx-backend:local
+    environment: *backend-env
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  postgres_data:

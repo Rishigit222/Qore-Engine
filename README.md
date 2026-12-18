@@ -1,146 +1,134 @@
-# Project QX — Backend
+# Project QX — Backend Foundation
 
-**Phase 1: API Gateway (v0.2.0).** QX is a planned backend-agnostic computational
-intelligence platform. The first product, QX Cloud, will address cloud infrastructure
-optimization and MSP operations.
+**Phase 1 (revised scope), v0.3.0.** This repository contains the canonical FastAPI
+backend in `backend/`, including a real SQLAlchemy 2 / PostgreSQL connection
+layer, Alembic migrations, health routes, strict settings, logging and tests.
+No AI, quantum, optimization, cloud operations or business-domain models exist.
 
-The repository provides a typed foundation and a working FastAPI HTTP gateway.
-It does **not** yet understand problems, execute optimization, connect to a database
-or contact AWS. Health reports reflect this process only.
+The previous Phase 0 foundation and Phase 1 HTTP-only gateway were preserved in
+Git and moved into `backend/qx/` for compatibility and regression tests. The
+current backend uses that tested HTTP middleware rather than duplicating it.
 
-## Requirements
+## Start the local stack
 
-- Python 3.12+ (locally verified on 3.12; CI is configured for 3.12, 3.13 and 3.14).
-- [uv](https://docs.astral.sh/uv/) 0.13.15 (used for the dependency lock).
-- Git; Docker is optional.
-
-## Quick start
-
-From the extracted project directory, on PowerShell, macOS or Linux:
-
-```sh
-uv sync --locked
-uv run --locked qx-config
-uv run --locked qx-serve
-```
-
-The last command starts Uvicorn on loopback, port 8000. In a second terminal:
+1. Install Docker with Compose v2 (or use the native Python instructions below).
+2. In PowerShell, from the extracted repository:
 
 ```powershell
-Invoke-RestMethod http://127.0.0.1:8000/api/v1/health/live
-Invoke-RestMethod http://127.0.0.1:8000/api/v1/health/ready
-```
-
-On Linux/macOS, use `curl -i http://127.0.0.1:8000/api/v1/health/ready`.
-
-| Endpoint | Description |
-| --- | --- |
-| `GET /api/v1/health/live` | HTTP process is alive (200) |
-| `GET /api/v1/health/ready` | Gateway lifespan started (200); otherwise 503 |
-| `GET /docs` | Swagger UI (local/test only) |
-| `GET /redoc` | ReDoc (local/test only) |
-| `GET /openapi.json` | OpenAPI contract (local/test only) |
-
-Read the complete [API Gateway contract](docs/api-gateway.md) for response formats,
-error codes, request IDs, readiness semantics and limitations. Swagger UI/ReDoc
-can depend on externally hosted assets; the JSON contract is available locally.
-
-## Configuration
-
-The original `qx-config` and `python -m qx` diagnostics are preserved. They validate
-configuration, print a non-secret JSON allowlist and exit; they do not start
-a server or probe external services. Invalid settings cause exit status 2.
-
-For an explicit local dotenv file, copy the example:
-
-```powershell
+cd backend
 Copy-Item .env.example .env
-uv run --locked qx-config --env-file .env
+```
+
+Open `.env` and supply your own nonempty `QX_DB_USER` and `QX_DB_PASSWORD`.
+Use a strong unique password; the example contains **no credentials**. Then run:
+
+```powershell
+docker compose up --build -d
+docker compose ps
+```
+
+Compose starts PostgreSQL 16, runs the explicit Alembic upgrade, and then starts
+the backend. PostgreSQL and API ports are bound to loopback on the host.
+`docker compose down` stops the stack while preserving the database volume.
+Do not remove the volume unless you intend to delete the local database.
+
+## Verify endpoints
+
+In a second terminal (PowerShell):
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8000/health
+Invoke-RestMethod http://127.0.0.1:8000/ready
+Invoke-RestMethod http://127.0.0.1:8000/api/v1/system/info
+```
+
+| Route | Semantics |
+| --- | --- |
+| `GET /health` | HTTP process alive; does not require PostgreSQL |
+| `GET /ready` | Lifespan started **and** a real PostgreSQL `SELECT 1` succeeded; otherwise HTTP 503 |
+| `GET /api/v1/system/info` | Non-sensitive service/version/environment metadata |
+| `GET /docs`, `/redoc`, `/openapi.json` | Local/test-only API documentation |
+
+The previous `/api/v1/health/live` and `/api/v1/health/ready` paths also work;
+the latter now validates PostgreSQL when served by the canonical app.
+
+## Native Python development
+
+Requires Python 3.12+ and uv 0.13.15. Provide a running PostgreSQL instance
+with a user and database matching the environment file. If using Compose only
+for PostgreSQL:
+
+```powershell
+cd backend
+docker compose up -d postgres
+uv sync --locked
+uv run --locked --env-file .env alembic upgrade head
 uv run --locked qx-serve --env-file .env
 ```
 
-On macOS/Linux use `cp .env.example .env` instead. Without an explicit dotenv path,
-only the process environment and defaults are read. Process environment overrides
-a supplied dotenv file. The dotenv file is for QX settings only; unknown entries
-fail validation. Unrelated process environment variables are ignored.
+`qx-serve` binds to 127.0.0.1:8000 by default. It requires valid database settings
+but the process can serve liveness when the database is down; readiness then
+returns 503. The server does not run migrations by itself.
 
-| Setting | Default | Allowed values |
-| --- | --- | --- |
-| `QX_ENVIRONMENT` | `local` | `local`, `test`, `staging`, `production` |
-| `QX_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL` |
+See [backend setup and configuration](backend/README.md) for settings, testing,
+migration workflows, and legacy entry points.
 
-Values are case-sensitive; setting names are case-insensitive. Missing settings
-use defaults; empty or invalid values fail. The log level controls gateway access
-logs and Uvicorn's lifecycle logger. Local/test environments enable API docs; staging
-and production disable those docs. This setting alone does not harden a deployment.
+## Repository layout
 
-`qx-serve --help` describes the bind options; the default is `127.0.0.1:8000`.
-Do not expose the gateway publicly yet. It contains only non-sensitive health
-probes, not protected operations, and has no authentication, rate limiting or TLS.
-Use explicit network bindings only in controlled environments.
+```text
+backend/
+  app/
+    api/               Thin FastAPI route adapters
+    core/              Dependency injection, errors, logging
+    config/            Pydantic Settings v2
+    database/          SQLAlchemy engine and session lifecycle
+    models/            Declarative base / Alembic metadata
+    schemas/           Strict HTTP contracts
+    services/          Health and system application logic
+    repositories/      PostgreSQL health implementation
+    main.py            Application factory
+    server.py          Canonical Uvicorn runner
+  qx/                  Preserved earlier gateway/shared HTTP middleware
+  alembic/             Versioned migrations
+  tests/               Unit and integration tests
+  pyproject.toml
+  uv.lock
+  Dockerfile
+  docker-compose.yml
+  .env.example
+docs/                  Architecture, historical reports and current contract
+.github/workflows/     Quality checks + real PostgreSQL/Compose CI
+```
 
-Do not commit credentials to source code, dotenv examples or container layers.
-Future service credentials will use environment variables or AWS Secrets Manager/
-role-based AWS credential resolution. No credentials are required in Phases 0–1.
+## Quality and phase boundaries
 
-## Quality checks
+All previous 48 tests are retained; 28 new tests cover backend configuration,
+SQLAlchemy, migration and HTTP behavior. The complete 76-test suite was run
+against actual PostgreSQL 16.2, not a simulator or fake service.
 
 ```sh
+cd backend
+uv sync --locked
 uv run --locked ruff format --check .
 uv run --locked ruff check .
 uv run --locked mypy
-uv run --locked pytest --cov=qx --cov-report=term-missing
+uv run --locked pytest --cov=app --cov=qx --cov-report=term-missing
 uv build
 ```
 
-Ruff is the formatter/linter, mypy is strict, and pytest covers settings,
-HTTP contracts, middleware, lifespan and a real localhost Uvicorn process.
-The existing branch-aware coverage gate remains 90%. On systems with Make,
-`make check` combines the four checks and `make serve` starts the gateway.
+Without a disposable `TEST_DATABASE_URL`, the six real PostgreSQL tests
+are explicitly skipped. See backend README for safe opt-in. CI is configured
+to supply real isolated PostgreSQL using generated credentials.
 
-Commit the updated `uv.lock` whenever dependencies change. Use `uv lock` to
-resolve changes and repeat the quality checks; use `uv sync --locked` otherwise.
+Docker/Compose and hosted CI are configured but could not be run in the
+verification environment. The native server and database were actually executed.
 
-## Docker
+- [Current API contract](docs/backend-api.md)
+- [Current phase report](docs/backend-foundation.md)
+- [Architecture](docs/architecture.md)
+- [Engineering rules](AGENTS.md)
+- [Historical Phase 0 report](docs/phase-0.md)
+- [Historical Phase 1 gateway report](docs/phase-1.md)
 
-```sh
-docker build -t qx-gateway:0.2.0 .
-docker run --rm -p 127.0.0.1:8000:8000 qx-gateway:0.2.0
-```
-
-The image definition runs the gateway as a non-root user, using runtime-only
-dependencies and a readiness-based container health check. The original diagnostic
-is still accessible with `docker run --rm qx-gateway:0.2.0 qx-config`.
-
-Docker and GitHub Actions could not execute in the local verification environment;
-see [Phase 1 verification](docs/phase-1.md). Database/queue services and Compose
-configuration will be introduced when actual modules require them.
-
-## Project structure
-
-```text
-src/qx/                     Installable, typed Python package
-  config.py                 Validated immutable settings
-  cli.py                    Configuration diagnostic
-  __main__.py               python -m qx entry point
-  api/
-    app.py                  Composition root and application factory
-    health.py               Liveness, readiness and per-app state
-    schemas.py              Strict HTTP response contracts
-    errors.py               Safe error envelopes and exception handlers
-    middleware.py           Request correlation and failure boundary
-    access_log.py           JSON access records
-    server.py               Uvicorn runner
-tests/unit/                 Configuration, contracts and runner tests
-tests/integration/          ASGI and real subprocess HTTP tests
-docs/                       Architecture, API contract and phase reports
-.github/workflows/          Automated quality and container smoke tests
-```
-
-See [architecture](docs/architecture.md), [engineering protocol](AGENTS.md),
-[Phase 0 verification](docs/phase-0.md), and [Phase 1 verification](docs/phase-1.md).
-
-## Development phases
-
-Phases 0 and 1 are implemented. Phase 2 (QX-IR) requires explicit owner approval.
-No module is represented as implemented until its actual behavior and tests exist.
+Phase 1 remains the approved boundary. Phase 2 and all computational modules
+require explicit owner approval.

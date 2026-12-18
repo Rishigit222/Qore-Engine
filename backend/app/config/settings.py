@@ -1,0 +1,59 @@
+"""Immutable environment settings; PostgreSQL credentials have no defaults."""
+
+from pathlib import Path
+from typing import Annotated, Literal, Self
+
+from pydantic import Field, SecretStr, StringConstraints, field_validator, model_validator
+from sqlalchemy import URL
+
+from qx.config import Settings
+
+Nonblank = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+SSLMode = Literal["disable", "require", "verify-ca", "verify-full"]
+
+
+class BackendSettings(Settings):
+    """Validate connection details before any service is initialized."""
+
+    db_host: Nonblank = "127.0.0.1"
+    db_port: Annotated[int, Field(ge=1, le=65535)] = 5432
+    db_name: Nonblank
+    db_user: Nonblank
+    db_password: SecretStr = Field(repr=False, min_length=1)
+    db_sslmode: SSLMode = "disable"
+    db_sslrootcert: Path | None = None
+    db_connect_timeout_seconds: Annotated[int, Field(ge=1, le=30)] = 3
+    db_statement_timeout_ms: Annotated[int, Field(ge=100, le=30000)] = 3000
+    db_pool_timeout_seconds: Annotated[int, Field(ge=1, le=30)] = 3
+
+    @field_validator("db_password")
+    @classmethod
+    def reject_blank_password(cls, value: SecretStr) -> SecretStr:
+        if not value.get_secret_value().strip():
+            raise ValueError("Database password must not be blank.")
+        return value
+
+    @model_validator(mode="after")
+    def require_verified_tls(self) -> Self:
+        if self.environment in {"staging", "production"} and self.db_sslmode != "verify-full":
+            raise ValueError("Staging and production require db_sslmode=verify-full.")
+        return self
+
+    def database_url(self) -> URL:
+        """Build without interpolating credentials into a connection string."""
+        return URL.create(
+            "postgresql+psycopg",
+            username=self.db_user,
+            password=self.db_password.get_secret_value(),
+            host=self.db_host,
+            port=self.db_port,
+            database=self.db_name,
+        )
+
+
+def load_settings(*, env_file: Path | None = None) -> BackendSettings:
+    """Environment takes priority; dotenv files are explicit, never implicit."""
+    if env_file is not None and not env_file.is_file():
+        raise FileNotFoundError("Explicit configuration file is not a regular file.")
+    # Required fields are loaded and validated by pydantic-settings.
+    return BackendSettings(_env_file=env_file)

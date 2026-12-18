@@ -10,6 +10,9 @@ permissions:
 jobs:
   quality:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
     strategy:
       matrix:
         python-version: ["3.12", "3.13", "3.14"]
@@ -29,31 +32,51 @@ jobs:
         run: uv run --locked ruff check .
       - name: Strict type checking
         run: uv run --locked mypy
-      - name: Unit and integration tests
-        run: uv run --locked pytest --cov=qx --cov-report=term-missing
+      - name: Start disposable PostgreSQL
+        run: |
+          username="qx_$(python -c 'import secrets; print(secrets.token_hex(5))')"
+          password="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+          echo "::add-mask::$password"
+          docker run -d --name qx-ci-db \
+            -e POSTGRES_DB=qx_test \
+            -e "POSTGRES_USER=$username" \
+            -e "POSTGRES_PASSWORD=$password" \
+            -p 127.0.0.1::5432 postgres:16
+          for attempt in $(seq 1 30); do
+            if docker exec qx-ci-db pg_isready -h 127.0.0.1 -U "$username" -d qx_test >/dev/null; then break; fi
+            sleep 2
+          done
+          docker exec qx-ci-db pg_isready -h 127.0.0.1 -U "$username" -d qx_test
+          address="$(docker port qx-ci-db 5432/tcp)"
+          dsn="postgresql+psycopg://$username:$password@$address/qx_test"
+          echo "::add-mask::$dsn"
+          echo "TEST_DATABASE_URL=$dsn" >> "$GITHUB_ENV"
+      - name: Unit and real PostgreSQL integration tests
+        run: uv run --locked pytest --cov=app --cov=qx --cov-report=term-missing
       - name: Build distribution
         run: uv build
-      - name: Configuration smoke test
+      - name: Legacy configuration diagnostic
         run: uv run --locked qx-config
+      - name: Clean disposable PostgreSQL
+        if: always()
+        run: docker rm -f qx-ci-db || true
 
   container:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
     steps:
       - uses: actions/checkout@v4
-      - name: Build Phase 1 gateway image
-        run: docker build -t qx-gateway:ci .
-      - name: Run configuration diagnostic
-        run: docker run --rm -e QX_ENVIRONMENT=test qx-gateway:ci qx-config
-      - name: Reject invalid configuration
+      - name: Build and verify the local Compose stack
         run: |
-          set +e
-          docker run --rm -e QX_LOG_LEVEL=invalid qx-gateway:ci qx-config
-          result=$?
-          test "$result" -eq 2
-      - name: Smoke-test real container HTTP endpoints
-        run: |
-          docker run -d --name qx-gateway-ci -p 127.0.0.1::8000 qx-gateway:ci
-          trap 'docker rm -f qx-gateway-ci >/dev/null' EXIT
-          address="$(docker port qx-gateway-ci 8000/tcp)"
-          curl --fail --silent --show-error --retry 10 --retry-connrefused --retry-delay 1 --retry-max-time 20 --max-time 3 "http://$address/api/v1/health/ready" | python -c 'import json, sys; data = json.load(sys.stdin); sys.exit(0 if data["status"] == "ready" else 1)'
-          curl --fail --silent --show-error --max-time 3 "http://$address/api/v1/health/live" | python -c 'import json, sys; data = json.load(sys.stdin); sys.exit(0 if data["status"] == "alive" else 1)'
+          export QX_ENVIRONMENT=test
+          export QX_DB_NAME=qx_test
+          export QX_DB_USER="qx_$(python -c 'import secrets; print(secrets.token_hex(5))')"
+          export QX_DB_PASSWORD="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+          echo "::add-mask::$QX_DB_PASSWORD"
+          trap 'docker compose -p qx-ci down -v' EXIT
+          docker compose -p qx-ci up --build -d
+          curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-delay 2 --retry-max-time 60 --max-time 8 http://127.0.0.1:8000/ready | python -c 'import json, sys; d = json.load(sys.stdin); sys.exit(0 if d["status"] == "ready" and d["database"] == "connected" else 1)'
+          curl --fail --silent --show-error --max-time 8 http://127.0.0.1:8000/health | python -c 'import json, sys; sys.exit(0 if json.load(sys.stdin)["status"] == "alive" else 1)'
+          curl --fail --silent --show-error --max-time 8 http://127.0.0.1:8000/api/v1/system/info | python -c 'import json, sys; sys.exit(0 if json.load(sys.stdin)["api_version"] == "v1" else 1)'

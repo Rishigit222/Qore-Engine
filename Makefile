@@ -1,31 +1,31 @@
 .PHONY: setup format lint typecheck test check build config serve
 
 setup:
-	uv sync --locked
+	cd backend && uv sync --locked
 
 format:
-	uv run --locked ruff format .
+	cd backend && uv run --locked ruff format .
 
 lint:
-	uv run --locked ruff check .
+	cd backend && uv run --locked ruff check .
 
 typecheck:
-	uv run --locked mypy
+	cd backend && uv run --locked mypy
 
 test:
-	uv run --locked pytest --cov=qx --cov-report=term-missing
+	cd backend && uv run --locked pytest --cov=app --cov=qx --cov-report=term-missing
 
 check:
-	uv run --locked ruff format --check .
-	uv run --locked ruff check .
-	uv run --locked mypy
-	uv run --locked pytest --cov=qx --cov-report=term-missing
+	cd backend && uv run --locked ruff format --check .
+	cd backend && uv run --locked ruff check .
+	cd backend && uv run --locked mypy
+	cd backend && uv run --locked pytest --cov=app --cov=qx --cov-report=term-missing
 
 build:
-	uv build
+	cd backend && uv build
 
 config:
-	uv run --locked qx-config
+	cd backend && uv run --locked qx-config
 
 serve:
-	uv run --locked qx-serve
+	cd backend && uv run --locked qx-serve

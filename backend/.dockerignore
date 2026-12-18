@@ -3,8 +3,14 @@
 !pyproject.toml
 !uv.lock
 !README.md
-!src/
-!src/**
+!MANIFEST.in
+!app/
+!app/**
+!qx/
+!qx/**
+!alembic.ini
+!alembic/
+!alembic/**
 **/__pycache__/
 **/*.pyc
 **/*.egg-info/

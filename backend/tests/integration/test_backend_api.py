@@ -1,0 +1,84 @@
+import json
+from importlib.metadata import version
+from uuid import UUID
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.config import BackendSettings
+from app.core.dependencies import get_system_service
+from app.main import create_app
+from app.services.system import RuntimeState, SystemService
+
+
+class FakeHealthRepository:
+    """Explicit test-only stand-in; real DB integration is a separate suite."""
+
+    def __init__(self, available: bool) -> None:
+        self.available = available
+
+    def check(self) -> bool:
+        return self.available
+
+
+def test_health_and_readiness_without_lifespan(backend_settings: BackendSettings) -> None:
+    client = TestClient(create_app(backend_settings))
+    assert client.get("/health").status_code == 200
+    response = client.get("/ready")
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "service_not_ready"
+    assert response.headers["X-Request-ID"] == response.json()["request_id"]
+
+
+def test_routes_with_explicit_service_override(
+    backend_settings: BackendSettings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    app = create_app(backend_settings)
+    repository = FakeHealthRepository(True)
+    service = SystemService(
+        version=version("qx-backend"),
+        environment="test",
+        runtime=RuntimeState(started=True),
+        health_repository=repository,
+    )
+    app.dependency_overrides[get_system_service] = lambda: service
+    with TestClient(app) as client:
+        health = client.get("/health")
+        assert health.status_code == 200
+        assert health.json()["status"] == "alive"
+        ready = client.get("/ready")
+        assert ready.status_code == 200
+        assert ready.json()["database"] == "connected"
+        info = client.get("/api/v1/system/info")
+        assert info.json() == {
+            "service": "qx-backend",
+            "version": version("qx-backend"),
+            "api_version": "v1",
+            "environment": "test",
+        }
+        assert UUID(info.headers["X-Request-ID"]).version == 4
+        assert client.get("/api/v1/health/live").json() == health.json()
+        assert client.get("/api/v1/health/ready").json()["status"] == "ready"
+        assert set(client.get("/openapi.json").json()["paths"]) == {
+            "/health",
+            "/ready",
+            "/api/v1/system/info",
+        }
+        repository.available = False
+        assert client.get("/ready").status_code == 503
+        assert client.get("/health").status_code == 200
+        assert client.get("/missing").json()["error"]["code"] == "not_found"
+    logs = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
+    assert logs[0]["event"] == "application_startup"
+    assert logs[-1]["event"] == "application_shutdown"
+    assert any(record.get("status_code") == 503 for record in logs)
+
+
+def test_production_disables_docs(backend_settings: BackendSettings) -> None:
+    settings = BackendSettings.model_validate(
+        {**backend_settings.model_dump(), "environment": "production", "db_sslmode": "verify-full"}
+    )
+    with TestClient(create_app(settings)) as client:
+        assert client.get("/docs").status_code == 404
+        assert client.get("/openapi.json").status_code == 404
+        assert client.get("/health").status_code == 200

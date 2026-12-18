@@ -1,0 +1,60 @@
+"""Composition root for the canonical QX FastAPI backend."""
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from importlib.metadata import version
+
+from fastapi import FastAPI
+from starlette.concurrency import run_in_threadpool
+
+from app.api.routes import router
+from app.config import BackendSettings, load_settings
+from app.core.dependencies import Dependencies
+from app.core.http import configure_http_boundary, log_lifecycle
+from app.database.connection import Database
+from app.repositories.health import PostgresHealthRepository
+from app.services.system import RuntimeState, SystemService
+from qx.api.schemas import ErrorEnvelope
+
+
+def create_app(settings: BackendSettings | None = None) -> FastAPI:
+    """Create isolated app state and a lazy pool; startup does not require DB availability."""
+    config = settings if settings is not None else load_settings()
+    installed_version = version("qx-backend")
+    database = Database(config)
+    runtime = RuntimeState()
+    system = SystemService(
+        version=installed_version,
+        environment=config.environment,
+        runtime=runtime,
+        health_repository=PostgresHealthRepository(database.engine),
+    )
+    local_docs = config.environment in {"local", "test"}
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        runtime.started = True
+        log_lifecycle(logger, event="application_startup", version=installed_version)
+        try:
+            yield
+        finally:
+            runtime.started = False
+            await run_in_threadpool(database.dispose)
+            log_lifecycle(logger, event="application_shutdown", version=installed_version)
+
+    app = FastAPI(
+        title="Project QX API",
+        description="Backend foundation: process and PostgreSQL health, system metadata.",
+        version=installed_version,
+        lifespan=lifespan,
+        debug=False,
+        docs_url="/docs" if local_docs else None,
+        redoc_url="/redoc" if local_docs else None,
+        openapi_url="/openapi.json" if local_docs else None,
+        redirect_slashes=False,
+        responses={500: {"model": ErrorEnvelope, "description": "Internal server error"}},
+    )
+    app.state.dependencies = Dependencies(database=database, system=system)
+    logger = configure_http_boundary(app, config.log_level)
+    app.include_router(router)
+    return app

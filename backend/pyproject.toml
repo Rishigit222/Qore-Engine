@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "qx-backend"
-version = "0.2.0"
-description = "Project QX computational intelligence backend API gateway"
+version = "0.3.0"
+description = "Project QX backend foundation with PostgreSQL"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
@@ -14,11 +14,15 @@ dependencies = [
     "fastapi>=0.115,<1",
     "starlette>=1.10,<2",
     "uvicorn>=0.30,<1",
+    "sqlalchemy>=2,<3",
+    "psycopg[binary]>=3.2,<4",
+    "alembic>=1.14,<2",
 ]
 
 [project.scripts]
 qx-config = "qx.cli:main"
-qx-serve = "qx.api.server:main"
+qx-serve = "app.server:main"
+qx-legacy-serve = "qx.api.server:main"
 
 [dependency-groups]
 dev = [
@@ -31,15 +35,17 @@ dev = [
 ]
 
 [tool.setuptools.packages.find]
-where = ["src"]
+where = ["."]
+include = ["app", "app.*", "qx", "qx.*"]
 
 [tool.setuptools.package-data]
 qx = ["py.typed"]
+app = ["py.typed"]
 
 [tool.ruff]
 target-version = "py312"
 line-length = 100
-src = ["src", "tests"]
+src = ["."]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM", "C4", "RUF", "S"]
@@ -51,7 +57,7 @@ select = ["E", "F", "I", "B", "UP", "SIM", "C4", "RUF", "S"]
 python_version = "3.12"
 strict = true
 plugins = ["pydantic.mypy"]
-files = ["src", "tests"]
+files = ["app", "qx", "tests", "alembic"]
 warn_unreachable = true
 
 [tool.pydantic-mypy]
@@ -63,11 +69,12 @@ warn_required_dynamic_aliases = true
 minversion = "8.3"
 testpaths = ["tests"]
 addopts = ["--strict-config", "--strict-markers", "-ra"]
+markers = ["postgres: requires an explicitly provisioned disposable PostgreSQL test database"]
 
 [tool.coverage.run]
 branch = true
 patch = ["subprocess"]
-source = ["qx"]
+source = ["app", "qx"]
 
 [tool.coverage.report]
 show_missing = true

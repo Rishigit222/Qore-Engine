@@ -31,15 +31,22 @@ features. Document any external service mock explicitly as a mock.
 - Use environment variables or AWS Secrets Manager for secrets; never commit them.
 - Use Alembic migrations for schema changes; never manually alter production schemas.
 - Use a documented mock adapter for local work when an external service requires
-  credentials. No external service mock adapters are needed in Phases 0–1.
+  credentials. The local PostgreSQL integration uses a real database; test-only fake repositories are explicitly labeled.
 
 ## Quality checks
 
 ```sh
+cd backend
 uv sync --locked
 uv run --locked ruff format --check .
 uv run --locked ruff check .
 uv run --locked mypy
-uv run --locked pytest --cov=qx --cov-report=term-missing
+uv run --locked pytest --cov=app --cov=qx --cov-report=term-missing
 uv build
 ```
+
+The canonical composition root is `backend/app/main.py`. The original gateway
+is retained in `backend/qx` for compatibility and regression testing. Use
+`qx-serve` for the database-aware gateway. Real PostgreSQL tests require an
+explicit disposable loopback `TEST_DATABASE_URL` (database name ending in
+`_test`); never point them at a real application database.

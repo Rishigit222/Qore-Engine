@@ -10,16 +10,16 @@ independent services before isolation, throughput or deployment requirements
 justify it. This avoids network overhead, distributed transactions and premature
 infrastructure complexity while retaining the ability to split workers later.
 
-The `src/` layout ensures tests exercise installed package imports rather than
-accidentally relying on repository-root imports. No empty namespaces for future
-components are created. QX's future domain types must not depend on FastAPI,
+The original Phase 0 `src/` layout has been consolidated into the requested
+`backend/app` and `backend/qx` packages in the revised Phase 1. The previous gateway
+is preserved for regression testing; both packages share one locked distribution. QX's future domain types must not depend on FastAPI,
 SQLAlchemy, vendor SDKs or worker transports.
 
 ## Target module boundaries (gateway implemented; others planned)
 
 | Module | Proposed package | Responsibility |
 | --- | --- | --- |
-| API Gateway | `qx.api` | HTTP transport, lifecycle health, request correlation and errors (Phase 1); auth pending |
+| API Gateway | `backend/app/api` (shared `qx.api` boundary) | HTTP transport, lifecycle health, request correlation and errors (Phase 1); auth pending |
 | Problem Understanding Service | `qx.understanding` | Natural-language to structured problem |
 | QX-IR | `qx.ir` | Versioned typed contracts and schema |
 | Problem Compiler | `qx.compiler` | Validated representation to executable model |
@@ -53,6 +53,22 @@ Authentication, authorization and deployment perimeter controls are required
 before protected operations are added. No computational schemas or services
 are implied by this layer. See the [API contract](api-gateway.md).
 
+## Decision 0003 — revised backend foundation with PostgreSQL
+
+**Status:** Implemented under the user's revised Phase 1 scope.
+
+The canonical `backend/app` composition root uses thin HTTP routes, dependency
+injection, a system service, a PostgreSQL health repository, and a SQLAlchemy
+engine/session lifecycle. PostgreSQL connectivity is validated per readiness probe.
+Alembic owns schema versioning; the initial empty domain-schema baseline is
+deliberate until business models are approved. The new local Compose file
+runs migrations explicitly before starting the backend. The legacy gateway
+(`backend/qx/api/app.py`) remains a process-only compatibility entry point.
+
+See the [current backend contract](backend-api.md) and
+[revised Phase 1 report](backend-foundation.md). The Phase 2 QX-IR approval gate
+is unchanged.
+
 ## Planned dependency introduction
 
 | Dependency | Intended phase |
@@ -64,12 +80,12 @@ are implied by this layer. See the [API contract](api-gateway.md).
 | OR-Tools | Phase 6: Classical Engine |
 | Redis or SQS | Phase 9: Orchestrator; select based on deployment and semantics |
 | PennyLane, Amazon Braket SDK | Phase 10: optional Quantum Engine |
-| SQLAlchemy 2, PostgreSQL driver, Alembic | Phase 12: Experiment Memory |
+| SQLAlchemy 2, PostgreSQL driver, Alembic | Revised Phase 1: backend foundation; domain persistence deferred |
 | AWS runtime and deployment infrastructure | Phase 15: Production Hardening |
 
 These are planned introduction points, not locked choices for later implementation.
 Dependencies specific to vendors, quantum frameworks and persistence are excluded
-from the Phase 1 runtime lock until there is an actual module and test suite using
+from the runtime lock until there is an actual module and test suite using
 them. That avoids unconditional AWS credentials, transitive SDK/native dependency
 conflicts, and falsely implying enabled quantum functionality.
 
