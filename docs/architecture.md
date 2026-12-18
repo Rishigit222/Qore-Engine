@@ -1,0 +1,90 @@
+# QX backend architecture
+
+## Decision 0001 — modular monolith first
+
+**Status:** Implemented as the Phase 0 packaging strategy; review at future phases.
+
+Start with one installable Python package, organized into modules with explicit
+interfaces and inward-pointing dependencies. Do not distribute modules into
+independent services before isolation, throughput or deployment requirements
+justify it. This avoids network overhead, distributed transactions and premature
+infrastructure complexity while retaining the ability to split workers later.
+
+The `src/` layout ensures tests exercise installed package imports rather than
+accidentally relying on repository-root imports. No empty namespaces for future
+components are created. QX's future domain types must not depend on FastAPI,
+SQLAlchemy, vendor SDKs or worker transports.
+
+## Target module boundaries (planned, not implemented)
+
+| Module | Proposed package | Responsibility |
+| --- | --- | --- |
+| API Gateway | `qx.api` | HTTP transport, auth, validation, errors |
+| Problem Understanding Service | `qx.understanding` | Natural-language to structured problem |
+| QX-IR | `qx.ir` | Versioned typed contracts and schema |
+| Problem Compiler | `qx.compiler` | Validated representation to executable model |
+| Problem Feature Extraction | `qx.features` | Deterministic extraction of problem features |
+| Solver Registry | `qx.solvers.registry` | Common solver contract and capability registry |
+| Adaptive Computational Router | `qx.routing` | Budget/feature/capability-aware selection |
+| Classical Solver Engine | `qx.solvers.classical` | OR-Tools and classical execution adapters |
+| Quantum Solver Engine | `qx.solvers.quantum` | PennyLane and Braket optional adapters |
+| Execution Orchestrator | `qx.execution` | Job states, timeouts, cancellation and budgets |
+| Candidate Evaluator | `qx.evaluation` | Comparable candidate metrics and baselines |
+| Solution Verification Engine | `qx.verification` | Independent feasibility and objective verification |
+| Experiment Memory | `qx.memory` | Persistence, reproducibility and provenance |
+| Result Reporting Engine | `qx.reporting` | Evidence-based result and recommendation output |
+
+Cross-layer contracts are introduced in their approved phases, not as speculative
+interfaces. In particular, independent verification must not rely solely on
+solver claims or reuse a solver's acceptance function.
+
+## Planned dependency introduction
+
+| Dependency | Intended phase |
+| --- | --- |
+| Pydantic and pydantic-settings | Phase 0: settings and foundation |
+| FastAPI and ASGI server | Phase 1: API Gateway |
+| Pydantic domain schemas | Phase 2: QX-IR |
+| AWS Bedrock adapter + local mock | Phase 3: Problem Understanding |
+| OR-Tools | Phase 6: Classical Engine |
+| Redis or SQS | Phase 9: Orchestrator; select based on deployment and semantics |
+| PennyLane, Amazon Braket SDK | Phase 10: optional Quantum Engine |
+| SQLAlchemy 2, PostgreSQL driver, Alembic | Phase 12: Experiment Memory |
+| AWS runtime and deployment infrastructure | Phase 15: Production Hardening |
+
+These are planned introduction points, not locked choices for later implementation.
+Dependencies specific to vendors, quantum frameworks and persistence are excluded
+from the Phase 0 runtime lock until there is an actual module and test suite using
+them. That avoids unconditional AWS credentials, transitive SDK/native dependency
+conflicts, and falsely implying enabled quantum functionality.
+
+## Planned computational integrity
+
+All future execution results must distinguish algorithm, solver/backend identity,
+simulator vs physical hardware, input/model version, actual timing, job/device
+provenance and outcome. Never substitute a fabricated metric for missing measured
+evidence. A verification and evaluation boundary must prevent unvalidated
+optimization solutions from being reported as trustworthy. Every expensive call
+must be bounded by a real budget and timeout.
+
+## Phase gates
+
+0. Repository foundation
+1. API Gateway
+2. QX-IR
+3. Problem Understanding
+4. Problem Compiler and Feature Extraction
+5. Solver Registry
+6. Classical Engine
+7. Independent Verification
+8. Computational Router
+9. Execution Orchestrator
+10. Quantum Engine (optional)
+11. Candidate Evaluation and Benchmarking
+12. Experiment Memory
+13. Result Reporting
+14. QX Cloud
+15. Production Hardening
+
+The roadmap is not authorization to execute later phases. Obtain owner approval
+after each implementation phase.
