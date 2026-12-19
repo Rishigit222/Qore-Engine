@@ -60,6 +60,8 @@ def test_routes_with_explicit_service_override(
         assert client.get("/api/v1/health/live").json() == health.json()
         assert client.get("/api/v1/health/ready").json()["status"] == "ready"
         assert set(client.get("/openapi.json").json()["paths"]) == {
+            "/api/v1/problems",
+            "/api/v1/problems/{problem_id}",
             "/health",
             "/ready",
             "/api/v1/system/info",

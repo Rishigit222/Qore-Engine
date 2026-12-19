@@ -5,14 +5,18 @@ from contextlib import asynccontextmanager
 from importlib.metadata import version
 
 from fastapi import FastAPI
+from sqlalchemy.exc import OperationalError, TimeoutError
 from starlette.concurrency import run_in_threadpool
 
+from app.api import problems
 from app.api.routes import router
 from app.config import BackendSettings, load_settings
 from app.core.dependencies import Dependencies
+from app.core.errors import service_not_ready_handler
 from app.core.http import configure_http_boundary, log_lifecycle
 from app.database.connection import Database
 from app.repositories.health import PostgresHealthRepository
+from app.services.problems import MissingProblem
 from app.services.system import RuntimeState, SystemService
 from qx.api.schemas import ErrorEnvelope
 
@@ -44,7 +48,7 @@ def create_app(settings: BackendSettings | None = None) -> FastAPI:
 
     app = FastAPI(
         title="Project QX API",
-        description="Backend foundation: process and PostgreSQL health, system metadata.",
+        description="QX-IR problem storage and system health.",
         version=installed_version,
         lifespan=lifespan,
         debug=False,
@@ -57,4 +61,8 @@ def create_app(settings: BackendSettings | None = None) -> FastAPI:
     app.state.dependencies = Dependencies(database=database, system=system)
     logger = configure_http_boundary(app, config.log_level)
     app.include_router(router)
+    app.add_exception_handler(MissingProblem, problems.missing)
+    app.add_exception_handler(OperationalError, service_not_ready_handler)
+    app.add_exception_handler(TimeoutError, service_not_ready_handler)
+    app.include_router(problems.router)
     return app

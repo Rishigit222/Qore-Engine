@@ -93,14 +93,14 @@ def test_alembic_baseline_and_reversible_migration(
     config = Config("alembic.ini")
     command.upgrade(config, "head")
     with database.engine.connect() as connection:
-        assert MigrationContext.configure(connection).get_current_revision() == "0001_foundation"
-        assert inspect(connection).get_table_names() == ["alembic_version"]
+        assert MigrationContext.configure(connection).get_current_revision() == "0002_problems"
+        assert inspect(connection).get_table_names() == ["alembic_version", "qx_problems"]
     command.downgrade(config, "base")
     with database.engine.connect() as connection:
         assert MigrationContext.configure(connection).get_current_revision() is None
     command.upgrade(config, "head")
     with database.engine.connect() as connection:
-        assert MigrationContext.configure(connection).get_current_revision() == "0001_foundation"
+        assert MigrationContext.configure(connection).get_current_revision() == "0002_problems"
 
 
 def test_real_connection_and_session(database: Database) -> None:
@@ -208,3 +208,31 @@ def test_migration_auth_failure_is_sanitized(
     output = capsys.readouterr().err
     assert "migration database operation failed" in output
     assert invalid not in output
+
+
+def test_problem_api(postgres_settings: BackendSettings, monkeypatch: pytest.MonkeyPatch) -> None:
+    from uuid import uuid4
+
+    from app.schemas.problems import QXProblem
+
+    for key, value in settings_environment(postgres_settings).items():
+        monkeypatch.setenv(key, value)
+    command.upgrade(Config("alembic.ini"), "head")
+    path = "/api/v1/problems"
+    body = json.loads(Path("examples/problem.json").read_text())
+    with TestClient(create_app(postgres_settings)) as client:
+        assert client.post(path, json={**body, "problem_id": "forged"}).status_code == 422
+        assert client.get(path + "?limit=101").status_code == 422
+        assert client.get(path + "/bad").status_code == 422
+        assert client.get(path + "/" + str(uuid4())).status_code == 404
+        assert client.get(path).json() == []
+        created = client.post(path, json=body)
+        assert created.status_code == 201
+        first = QXProblem.model_validate_json(created.content)
+        second = client.post(path, json=body).json()
+        assert second["problem_id"] != str(first.problem_id)
+    with TestClient(create_app(postgres_settings)) as client:
+        assert client.get(f"{path}/{first.problem_id}").json() == created.json()
+        ordered = sorted([created.json(), second], key=lambda row: row["problem_id"])
+        assert client.get(path).json() == ordered
+        assert client.get(path + "?limit=1&offset=1").json() == ordered[1:]

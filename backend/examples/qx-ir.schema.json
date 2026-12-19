@@ -1,0 +1,637 @@
+{
+  "$defs": {
+    "ComputePolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "time_limit_seconds": {
+          "exclusiveMinimum": 0,
+          "title": "Time Limit Seconds",
+          "type": "integer"
+        },
+        "budget": {
+          "minimum": 0,
+          "title": "Budget",
+          "type": "number"
+        },
+        "currency": {
+          "pattern": "^[A-Z]{3}$",
+          "title": "Currency",
+          "type": "string"
+        },
+        "max_relative_gap": {
+          "default": 0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Max Relative Gap",
+          "type": "number"
+        },
+        "require_feasible": {
+          "default": true,
+          "title": "Require Feasible",
+          "type": "boolean"
+        },
+        "allow_quantum": {
+          "default": false,
+          "title": "Allow Quantum",
+          "type": "boolean"
+        },
+        "allow_qpu": {
+          "default": false,
+          "title": "Allow Qpu",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "time_limit_seconds",
+        "budget",
+        "currency"
+      ],
+      "title": "ComputePolicy",
+      "type": "object"
+    },
+    "DecisionVariable": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$",
+          "title": "Name",
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "binary",
+            "integer",
+            "continuous"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "lower": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Lower"
+        },
+        "upper": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Upper"
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "lower",
+        "upper"
+      ],
+      "title": "DecisionVariable",
+      "type": "object"
+    },
+    "Edge": {
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$",
+          "title": "Source",
+          "type": "string"
+        },
+        "target": {
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$",
+          "title": "Target",
+          "type": "string"
+        },
+        "weight": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "default": 1,
+          "title": "Weight"
+        }
+      },
+      "required": [
+        "source",
+        "target"
+      ],
+      "title": "Edge",
+      "type": "object"
+    },
+    "Graph": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "graph",
+          "title": "Kind",
+          "type": "string"
+        },
+        "operation": {
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$",
+          "title": "Operation",
+          "type": "string"
+        },
+        "directed": {
+          "title": "Directed",
+          "type": "boolean"
+        },
+        "nodes": {
+          "items": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Nodes",
+          "type": "array"
+        },
+        "edges": {
+          "items": {
+            "$ref": "#/$defs/Edge"
+          },
+          "title": "Edges",
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "directed",
+        "nodes",
+        "edges"
+      ],
+      "title": "Graph",
+      "type": "object"
+    },
+    "Optimization": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "optimization",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "Optimization",
+      "type": "object"
+    },
+    "ProblemConstraint": {
+      "additionalProperties": false,
+      "properties": {
+        "coefficients": {
+          "minProperties": 1,
+          "patternProperties": {
+            "^[A-Za-z_][A-Za-z0-9_]{0,63}$": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                }
+              ]
+            }
+          },
+          "title": "Coefficients",
+          "type": "object"
+        },
+        "name": {
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$",
+          "title": "Name",
+          "type": "string"
+        },
+        "operator": {
+          "enum": [
+            "<=",
+            "==",
+            ">="
+          ],
+          "title": "Operator",
+          "type": "string"
+        },
+        "rhs": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Rhs"
+        }
+      },
+      "required": [
+        "coefficients",
+        "name",
+        "operator",
+        "rhs"
+      ],
+      "title": "ProblemConstraint",
+      "type": "object"
+    },
+    "ProblemData": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$",
+          "title": "Name",
+          "type": "string"
+        },
+        "reference": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "pattern": "^[^\\x00]+$",
+          "title": "Reference",
+          "type": "string"
+        },
+        "format": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "pattern": "^[^\\x00]+$",
+          "title": "Format",
+          "type": "string"
+        },
+        "sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sha256"
+        }
+      },
+      "required": [
+        "name",
+        "reference",
+        "format"
+      ],
+      "title": "ProblemData",
+      "type": "object"
+    },
+    "ProblemMetadata": {
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "pattern": "^[^\\x00]+$",
+          "title": "Title",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "maxLength": 1024,
+              "minLength": 1,
+              "pattern": "^[^\\x00]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "seed": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Seed"
+        }
+      },
+      "required": [
+        "title"
+      ],
+      "title": "ProblemMetadata",
+      "type": "object"
+    },
+    "ProblemObjective": {
+      "additionalProperties": false,
+      "properties": {
+        "coefficients": {
+          "minProperties": 1,
+          "patternProperties": {
+            "^[A-Za-z_][A-Za-z0-9_]{0,63}$": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                }
+              ]
+            }
+          },
+          "title": "Coefficients",
+          "type": "object"
+        },
+        "direction": {
+          "enum": [
+            "minimize",
+            "maximize"
+          ],
+          "title": "Direction",
+          "type": "string"
+        }
+      },
+      "required": [
+        "coefficients",
+        "direction"
+      ],
+      "title": "ProblemObjective",
+      "type": "object"
+    },
+    "Satisfaction": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "constraint_satisfaction",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "Satisfaction",
+      "type": "object"
+    },
+    "Schedule": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "scheduling",
+          "title": "Kind",
+          "type": "string"
+        },
+        "time_unit": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "pattern": "^[^\\x00]+$",
+          "title": "Time Unit",
+          "type": "string"
+        },
+        "tasks": {
+          "items": {
+            "$ref": "#/$defs/Task"
+          },
+          "minItems": 1,
+          "title": "Tasks",
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "time_unit",
+        "tasks"
+      ],
+      "title": "Schedule",
+      "type": "object"
+    },
+    "Scientific": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "scientific",
+          "title": "Kind",
+          "type": "string"
+        },
+        "discipline": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "pattern": "^[^\\x00]+$",
+          "title": "Discipline",
+          "type": "string"
+        },
+        "method": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "pattern": "^[^\\x00]+$",
+          "title": "Method",
+          "type": "string"
+        },
+        "units": {
+          "patternProperties": {
+            "^[A-Za-z_][A-Za-z0-9_]{0,63}$": {
+              "maxLength": 1024,
+              "minLength": 1,
+              "pattern": "^[^\\x00]+$",
+              "type": "string"
+            }
+          },
+          "title": "Units",
+          "type": "object"
+        },
+        "tolerance": {
+          "exclusiveMinimum": 0,
+          "title": "Tolerance",
+          "type": "number"
+        }
+      },
+      "required": [
+        "kind",
+        "discipline",
+        "method",
+        "units",
+        "tolerance"
+      ],
+      "title": "Scientific",
+      "type": "object"
+    },
+    "Search": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "search",
+          "title": "Kind",
+          "type": "string"
+        },
+        "initial_state": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "pattern": "^[^\\x00]+$",
+          "title": "Initial State",
+          "type": "string"
+        },
+        "goal": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "pattern": "^[^\\x00]+$",
+          "title": "Goal",
+          "type": "string"
+        },
+        "transitions_data": {
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$",
+          "title": "Transitions Data",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "initial_state",
+        "goal",
+        "transitions_data"
+      ],
+      "title": "Search",
+      "type": "object"
+    },
+    "Task": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$",
+          "title": "Name",
+          "type": "string"
+        },
+        "duration": {
+          "exclusiveMinimum": 0,
+          "title": "Duration",
+          "type": "integer"
+        },
+        "resource": {
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$",
+          "title": "Resource",
+          "type": "string"
+        },
+        "after": {
+          "items": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$",
+            "type": "string"
+          },
+          "title": "After",
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "duration",
+        "resource"
+      ],
+      "title": "Task",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "problem": {
+      "discriminator": {
+        "mapping": {
+          "constraint_satisfaction": "#/$defs/Satisfaction",
+          "graph": "#/$defs/Graph",
+          "optimization": "#/$defs/Optimization",
+          "scheduling": "#/$defs/Schedule",
+          "scientific": "#/$defs/Scientific",
+          "search": "#/$defs/Search"
+        },
+        "propertyName": "kind"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/Optimization"
+        },
+        {
+          "$ref": "#/$defs/Satisfaction"
+        },
+        {
+          "$ref": "#/$defs/Schedule"
+        },
+        {
+          "$ref": "#/$defs/Graph"
+        },
+        {
+          "$ref": "#/$defs/Search"
+        },
+        {
+          "$ref": "#/$defs/Scientific"
+        }
+      ],
+      "title": "Problem"
+    },
+    "metadata": {
+      "$ref": "#/$defs/ProblemMetadata"
+    },
+    "policy": {
+      "$ref": "#/$defs/ComputePolicy"
+    },
+    "variables": {
+      "items": {
+        "$ref": "#/$defs/DecisionVariable"
+      },
+      "title": "Variables",
+      "type": "array"
+    },
+    "objective": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ProblemObjective"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "constraints": {
+      "items": {
+        "$ref": "#/$defs/ProblemConstraint"
+      },
+      "title": "Constraints",
+      "type": "array"
+    },
+    "data": {
+      "items": {
+        "$ref": "#/$defs/ProblemData"
+      },
+      "title": "Data",
+      "type": "array"
+    },
+    "problem_id": {
+      "format": "uuid",
+      "title": "Problem Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema_version",
+    "problem",
+    "metadata",
+    "policy",
+    "problem_id"
+  ],
+  "title": "QXProblem",
+  "type": "object"
+}

@@ -1,5 +1,6 @@
-"""Alembic metadata boundary; no business tables exist in Phase 1."""
+"""Registered database models."""
 
 from app.models.base import Base
+from app.models.problem import ProblemRow
 
-__all__ = ["Base"]
+__all__ = ["Base", "ProblemRow"]

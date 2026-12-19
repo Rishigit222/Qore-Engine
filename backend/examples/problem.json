@@ -1,0 +1,10 @@
+{
+  "schema_version": "1.0.0",
+  "problem": {"kind": "optimization"},
+  "metadata": {"title": "Reserve worker capacity"},
+  "variables": [{"name": "workers", "type": "integer", "lower": 0, "upper": 10}],
+  "objective": {"direction": "minimize", "coefficients": {"workers": 4}},
+  "constraints": [{"name": "capacity", "coefficients": {"workers": 2}, "operator": ">=", "rhs": 6}],
+  "data": [],
+  "policy": {"time_limit_seconds": 30, "budget": 1.5, "currency": "USD", "max_relative_gap": 0.01, "allow_quantum": false, "allow_qpu": false}
+}

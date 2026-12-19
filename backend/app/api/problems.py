@@ -1,0 +1,49 @@
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Query, Request
+from sqlalchemy.orm import Session
+from starlette.responses import JSONResponse
+
+from app.core.dependencies import get_session
+from app.repositories.problems import Problems
+from app.schemas.problems import ProblemCreate, QXProblem
+from app.services.problems import ProblemService
+from qx.api.errors import error_response, request_id_from
+from qx.api.schemas import ErrorEnvelope
+
+router = APIRouter(
+    prefix="/api/v1/problems",
+    tags=["problems"],
+    responses={422: {"model": ErrorEnvelope}, 503: {"model": ErrorEnvelope}},
+)
+
+
+def service(session: Annotated[Session, Depends(get_session)]) -> ProblemService:
+    return ProblemService(Problems(session))
+
+
+Injected = Annotated[ProblemService, Depends(service)]
+
+
+async def missing(request: Request, exc: Exception) -> JSONResponse:
+    return error_response(404, request_id_from(request))
+
+
+@router.post("", status_code=201)
+def create(body: ProblemCreate, problems: Injected) -> QXProblem:
+    return problems.create(body)
+
+
+@router.get("/{problem_id}", responses={404: {"model": ErrorEnvelope}})
+def get(problem_id: UUID, problems: Injected) -> QXProblem:
+    return problems.get(problem_id)
+
+
+@router.get("")
+def page(
+    problems: Injected,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0, le=2147483647)] = 0,
+) -> list[QXProblem]:
+    return problems.page(limit, offset)
