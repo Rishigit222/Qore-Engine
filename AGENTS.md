@@ -50,3 +50,18 @@ is retained in `backend/qx` for compatibility and regression testing. Use
 `qx-serve` for the database-aware gateway. Real PostgreSQL tests require an
 explicit disposable loopback `TEST_DATABASE_URL` (database name ending in
 `_test`); never point them at a real application database.
+
+## GitHub publication
+
+Canonical remote: https://github.com/Rishigit222/Qore-Engine
+
+After every owner-approved implementation phase, inspect the remote and local
+working tree, pass the required quality gates, commit the code, tests, migrations,
+lockfiles and documentation, then push the verified changes to the canonical
+repository. Preserve existing remote history and frontend code; never force-push.
+Resolve conflicts safely or request the owner's guidance. Do not commit or push
+credentials, populated dotenv files, local environments, caches, or build
+artifacts. If authentication, permissions, or branch protection prevent a push,
+report the blocker and the local commit instead of claiming publication. Confirm
+the remote branch and commit after each successful push, then wait for approval
+before starting the next phase.
