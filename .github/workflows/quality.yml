@@ -75,8 +75,8 @@ jobs:
           export QX_DB_USER="qx_$(python -c 'import secrets; print(secrets.token_hex(5))')"
           export QX_DB_PASSWORD="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
           echo "::add-mask::$QX_DB_PASSWORD"
-          trap 'docker compose -p qx-ci down -v' EXIT
-          docker compose -p qx-ci up --build -d
-          curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-delay 2 --retry-max-time 60 --max-time 8 http://127.0.0.1:8000/ready | python -c 'import json, sys; d = json.load(sys.stdin); sys.exit(0 if d["status"] == "ready" and d["database"] == "connected" else 1)'
-          curl --fail --silent --show-error --max-time 8 http://127.0.0.1:8000/health | python -c 'import json, sys; sys.exit(0 if json.load(sys.stdin)["status"] == "alive" else 1)'
-          curl --fail --silent --show-error --max-time 8 http://127.0.0.1:8000/api/v1/system/info | python -c 'import json, sys; sys.exit(0 if json.load(sys.stdin)["api_version"] == "v1" else 1)'
+          trap 'status=$?; if [ "$status" -ne 0 ]; then docker compose -p qx-ci ps; docker compose -p qx-ci logs --no-color; fi; docker compose -p qx-ci down -v; exit "$status"' EXIT
+          docker compose -p qx-ci up --build -d --wait --wait-timeout 90
+          curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 2 --retry-max-time 60 --max-time 8 http://127.0.0.1:8000/ready | python -c 'import json, sys; d = json.load(sys.stdin); sys.exit(0 if d["status"] == "ready" and d["database"] == "connected" else 1)'
+          curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 2 --retry-max-time 60 --max-time 8 http://127.0.0.1:8000/health | python -c 'import json, sys; sys.exit(0 if json.load(sys.stdin)["status"] == "alive" else 1)'
+          curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 2 --retry-max-time 60 --max-time 8 http://127.0.0.1:8000/api/v1/system/info | python -c 'import json, sys; sys.exit(0 if json.load(sys.stdin)["api_version"] == "v1" else 1)'
