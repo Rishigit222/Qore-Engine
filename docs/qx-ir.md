@@ -36,8 +36,8 @@ bounds](features.md). Region or capacity shortfalls are valid inputs. The API
 does not infer prices, assignments or relationships between placement names
 and linear variables. It does not solve or certify feasibility.
 
-POST /api/v1/compiler/validate accepts either creation format. Existing natural
-language parsing still produces 1.0.0. The versioned response schema is in
+POST /api/v1/compiler/validate accepts either creation format. The [compiler](compiler.md)
+produces 1.1.0 with explicit placement and 1.0.0 otherwise. The versioned response schema is in
 [examples/qx-ir.schema.json](../backend/examples/qx-ir.schema.json).
 
 ## Original 1.0.0 examples

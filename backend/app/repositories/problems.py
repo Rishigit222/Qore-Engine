@@ -1,10 +1,11 @@
+from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app.models import FeatureRow, ProblemRow
+from app.models import ConfirmationRow, FeatureRow, ProblemRow
 from app.schemas.documents import StoredDocument, stored_document
 from app.schemas.features import Features, Placement
 
@@ -59,3 +60,25 @@ class Problems:
         )
         self.session.execute(statement)
         self.session.commit()
+
+    def confirmed_at(self, user_id: UUID, problem_id: UUID, digest: str) -> datetime | None:
+        return self.session.scalar(
+            select(ConfirmationRow.confirmed_at).where(
+                ConfirmationRow.tenant_id == self.tenant_id,
+                ConfirmationRow.user_id == user_id,
+                ConfirmationRow.problem_id == problem_id,
+                ConfirmationRow.digest == digest,
+            )
+        )
+
+    def record_confirmation(self, user_id: UUID, problem_id: UUID, digest: str) -> datetime:
+        self.session.execute(
+            insert(ConfirmationRow)
+            .values(tenant_id=self.tenant_id, user_id=user_id, problem_id=problem_id, digest=digest)
+            .on_conflict_do_nothing()
+        )
+        timestamp = self.confirmed_at(user_id, problem_id, digest)
+        if timestamp is None:
+            raise RuntimeError("Missing confirmation after insert")
+        self.session.commit()
+        return timestamp

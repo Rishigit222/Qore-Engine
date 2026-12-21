@@ -53,3 +53,28 @@ def test_repair() -> None:
     result = compile_request(BedrockProvider("test", "test", sdk), source)
     assert result.problem and not result.problem.constraints
     assert sdk.converse.call_count == 2
+
+
+def test_missing_fields_and_no_guessed_data() -> None:
+    result = compile_request(MockProvider(), RequestText(text="Optimize cloud placement"))
+    assert result.problem is None
+    assert {
+        "placement.workloads",
+        "placement.resources",
+        "placement.affinities",
+        "variables",
+        "objective",
+    } <= set(result.missing_fields)
+    assert result.confirmation_required and not result.assumptions
+
+
+def test_precision_and_constraint_errors() -> None:
+    for goal in ["Minimize 999999999999999.999999999999 x", "Minimize x; x != 3"]:
+        result = compile_request(MockProvider(), request(goal + "; x integer from 0 to 9"))
+        assert result.problem is None and result.missing_fields
+
+
+def test_explicit_policy_has_no_defaults() -> None:
+    body = request("maximize x; x binary from 0 to 1")
+    result = compile_request(MockProvider(), RequestText.model_validate(body.model_dump()))
+    assert result.problem and result.assumptions == [] and result.confirmation_required

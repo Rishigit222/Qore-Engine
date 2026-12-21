@@ -64,6 +64,7 @@ def test_routes_with_explicit_service_override(
             "/api/v1/auth/logout",
             "/api/v1/auth/me",
             "/api/v1/compiler/parse",
+            "/api/v1/compiler/confirm",
             "/api/v1/compiler/validate",
             "/api/v1/compiler/clarify",
             "/api/v1/problems",

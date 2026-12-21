@@ -27,8 +27,11 @@ the PostgreSQL suite. Verify publication and wait for the next approval.
    problem and feature tables carry tenant_id. Scope comes from an authenticated account.
 3. [Compiler](compiler.md) with provider abstraction, Bedrock and a local mock.
    POST /api/v1/compiler/parse, /validate and /clarify. Validate all documents,
-   ask for missing facts and never invent numerical inputs. Structured missing
-   fields, assumptions and confirmation before solving remain follow-up work.
+   ask for missing facts and never invent numerical inputs. Return missing_fields,
+   questions, assumptions and confirmation_required. Accept supplied placement
+   for 1.1.0. POST /api/v1/compiler/confirm binds explicit review to the
+   tenant, user, problem and document digest. All future execution must load
+   the reviewed document via require_confirmed before solving.
 4. [Features](features.md) at POST /api/v1/problems/{problem_id}/features.
    Extract deterministic versioned structure, size, sparsity, interactions
    and optional cloud placement metrics without an LLM.

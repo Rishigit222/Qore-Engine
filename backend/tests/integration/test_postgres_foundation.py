@@ -122,10 +122,11 @@ def test_alembic_baseline_and_reversible_migration(
         assert tuple(row) == (UUID(int=0), UUID(int=0), json.loads(doc), {})
     command.check(config)
     with database.engine.connect() as connection:
-        assert MigrationContext.configure(connection).get_current_revision() == "0005_auth"
+        assert MigrationContext.configure(connection).get_current_revision() == "0006_confirmations"
         assert sorted(inspect(connection).get_table_names()) == [
             "alembic_version",
             "qx_accounts",
+            "qx_confirmations",
             "qx_features",
             "qx_problems",
             "qx_sessions",
@@ -135,7 +136,7 @@ def test_alembic_baseline_and_reversible_migration(
         assert MigrationContext.configure(connection).get_current_revision() is None
     command.upgrade(config, "head")
     with database.engine.connect() as connection:
-        assert MigrationContext.configure(connection).get_current_revision() == "0005_auth"
+        assert MigrationContext.configure(connection).get_current_revision() == "0006_confirmations"
 
 
 def test_real_connection_and_session(database: Database) -> None:
@@ -343,7 +344,7 @@ def test_tenant_isolation(
         command.downgrade(config, "0003_features")
     assert exc.value.code == 1
     with database.engine.connect() as conn:
-        assert MigrationContext.configure(conn).get_current_revision() == "0005_auth"
+        assert MigrationContext.configure(conn).get_current_revision() == "0006_confirmations"
 
 
 AUTH = "/api/v1/auth"
@@ -351,12 +352,12 @@ HTTPS = "https://testserver"
 LOGIN_HEADER = {"X-QX-CSRF": "login"}
 
 
-def make_account(db: Database, tenant: UUID) -> dict[str, str]:
+def make_account(db: Database, tenant: UUID, username: str = "operator") -> dict[str, str]:
     from app.repositories.auth import Accounts
     from app.schemas.auth import Login
     from app.services.auth import provision
 
-    data = {"tenant_id": str(tenant), "username": "operator", "password": secrets.token_urlsafe(32)}
+    data = {"tenant_id": str(tenant), "username": username, "password": secrets.token_urlsafe(32)}
     provision(Accounts(db), Login.model_validate(data))
     return data
 
@@ -487,3 +488,65 @@ def test_provision_and_login(
         result = client.post(AUTH + "/login", headers=LOGIN_HEADER, json=data)
         assert result.status_code == 200 and client.cookies[COOKIE] != old
         assert client.post(AUTH + "/logout").status_code == 403
+
+
+def test_review_gate(
+    postgres_settings: BackendSettings, database: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from uuid import uuid4
+
+    from app.compiler.confirmation import ConfirmationRequired, require_confirmed
+    from app.repositories.problems import Problems
+    from app.services.problems import ProblemService
+
+    for key, value in settings_environment(postgres_settings).items():
+        monkeypatch.setenv(key, value)
+    command.upgrade(Config("alembic.ini"), "head")
+    tenant = uuid4()
+    app = create_app(postgres_settings)
+    credentials = make_account(database, tenant)
+    peer = make_account(database, tenant, "peer")
+    outsider = make_account(database, uuid4())
+    endpoint = "/api/v1/compiler/confirm"
+    source = {
+        "text": "Minimize 4 workers; workers integer from 0 to 10; workers >= 3",
+        "placement": json.loads(Path("examples/placement.json").read_text()),
+        "policy": {"time_limit_seconds": 20, "budget": 0, "currency": "USD"},
+    }
+    with signed_in(app, credentials) as client:
+        user = UUID(client.get(AUTH + "/me").json()["user_id"])
+        draft = client.post("/api/v1/compiler/parse", json=source).json()
+        assert draft["confirmation_required"] and draft["problem"]["schema_version"] == "1.1.0"
+        doc = draft["problem"]
+        stored = client.post("/api/v1/problems", json=doc).json()
+        pid = UUID(stored["problem_id"])
+        body = {"problem_id": str(pid), "reviewed_problem": doc, "confirmed": True}
+        with database.session() as db, pytest.raises(ConfirmationRequired):
+            require_confirmed(ProblemService(Problems(db, tenant)), user, pid)
+        for invalid in [False, 1, "true", None]:
+            assert client.post(endpoint, json={**body, "confirmed": invalid}).status_code == 422
+        assert client.post(endpoint, json={**body, "user_id": str(user)}).status_code == 422
+        changed = {**doc, "policy": {**doc["policy"], "budget": 40}}
+        assert client.post(endpoint, json={**body, "reviewed_problem": changed}).status_code == 409
+        receipt = client.post(endpoint, json=body)
+        assert receipt.status_code == 200 and receipt.json()["user_id"] == str(user)
+        assert client.post(endpoint, json=body).json() == receipt.json()
+    with signed_in(app, outsider) as client:
+        assert client.post(endpoint, json=body).status_code == 404
+    with signed_in(app, peer) as client:
+        peer_id = UUID(client.get(AUTH + "/me").json()["user_id"])
+        with database.session() as db:
+            service = ProblemService(Problems(db, tenant))
+            assert require_confirmed(service, user, pid).problem_id == pid
+            with pytest.raises(ConfirmationRequired):
+                require_confirmed(service, peer_id, pid)
+    with database.engine.begin() as conn:
+        conn.execute(
+            text(
+                "UPDATE qx_problems SET document=jsonb_set(document,"
+                "'{placement,resources,0,cpu_millicores}', '99') WHERE id=:id AND tenant_id=:tenant"
+            ),
+            {"id": pid, "tenant": tenant},
+        )
+    with database.session() as db, pytest.raises(ConfirmationRequired):
+        require_confirmed(ProblemService(Problems(db, tenant)), user, pid)

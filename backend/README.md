@@ -1,10 +1,10 @@
-# Project QX v0.8.0 — Authentication and tenant identity
+# Project QX v0.9.0 — Phase 3 compiler review
 
 See the [specification](../docs/QX_SPEC.md), [QX-IR and migration guide](../docs/qx-ir.md),
 [compiler](../docs/compiler.md) and [feature extraction](../docs/features.md).
-Apply 0005_auth and follow the [authentication guide](../docs/auth.md) to provision
+Apply 0006_confirmations and follow the [authentication guide](../docs/auth.md) to provision
 accounts. Problem and compiler routes now require authenticated sessions.
-No solver runs.
+Review and explicitly confirm the saved QX-IR before any future solve. No solver runs.
 
 The following Phase 1 notes describe the previous release and setup.
 

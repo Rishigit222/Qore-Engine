@@ -1,9 +1,11 @@
-"""Stateless compilation boundary."""
+"""Compile drafts and confirm saved documents without executing them."""
 
 from typing import Annotated, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
+from app.api.problems import Injected
+from app.compiler.confirmation import ConfirmationRequired, Receipt, Review, confirm
 from app.compiler.contracts import (
     BadOutput,
     Clarification,
@@ -14,7 +16,7 @@ from app.compiler.contracts import (
     Result,
 )
 from app.compiler.service import compile_request
-from app.core.security import ERRORS, csrf
+from app.core.security import ERRORS, Current, csrf
 from app.schemas.documents import CreateDocument
 from qx.api.schemas import ErrorEnvelope
 
@@ -22,7 +24,7 @@ router = APIRouter(
     prefix="/api/v1/compiler",
     tags=["compiler"],
     dependencies=[Depends(csrf)],
-    responses={**ERRORS, 502: {"model": ErrorEnvelope}},
+    responses=ERRORS,
 )
 
 
@@ -44,12 +46,12 @@ def respond(body: RequestText, model: Provider) -> Result:
         raise HTTPException(503) from None
 
 
-@router.post("/parse")
+@router.post("/parse", responses={502: {"model": ErrorEnvelope}})
 def parse(body: RequestText, model: Model) -> Result:
     return respond(body, model)
 
 
-@router.post("/clarify")
+@router.post("/clarify", responses={502: {"model": ErrorEnvelope}})
 def clarify(body: Clarification, model: Model) -> Result:
     return respond(body, model)
 
@@ -57,3 +59,11 @@ def clarify(body: Clarification, model: Model) -> Result:
 @router.post("/validate", responses={422: {"model": ErrorEnvelope}})
 def validate(body: CreateDocument) -> CreateDocument:
     return body
+
+
+@router.post("/confirm", responses={404: {"model": ErrorEnvelope}, 409: {"model": ErrorEnvelope}})
+def confirm_review(body: Review, user: Current, problems: Injected) -> Receipt:
+    try:
+        return confirm(problems, user.user_id, body)
+    except ConfirmationRequired:
+        raise HTTPException(409) from None

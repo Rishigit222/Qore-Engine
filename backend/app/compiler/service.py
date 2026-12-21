@@ -1,6 +1,7 @@
 """Only source-verified clauses may contribute mathematical facts."""
 
 import re
+from decimal import Decimal
 from typing import Any
 
 from pydantic import ValidationError
@@ -9,12 +10,14 @@ from app.compiler.contracts import (
     BadOutput,
     Clarification,
     InvalidRequest,
+    PlacementDraft,
     Plan,
     Provider,
     RequestText,
     Result,
 )
-from app.schemas.problems import Number, ProblemCreate
+from app.schemas.documents import CloudCreate
+from app.schemas.problems import ComputePolicy, Number, ProblemCreate
 
 NAME = r"[A-Za-z_][A-Za-z0-9_]{0,63}"
 NUM = r"-?[0-9]{1,15}(?:[.][0-9]{1,12})?"
@@ -31,7 +34,12 @@ OPS = {"at least": ">=", "at most": "<=", "exactly": "=="}
 
 
 def number(value: str) -> Number:
-    return float(value) if "." in value else int(value)
+    if "." not in value:
+        return int(value)
+    parsed = float(value)
+    if Decimal(str(parsed)) != Decimal(value):
+        raise ValueError
+    return parsed
 
 
 def terms(expression: str) -> dict[str, Number]:
@@ -73,15 +81,23 @@ def compile_request(provider: Provider, request: RequestText) -> Result:
         raise InvalidRequest()
     plan = classify(provider, parts)
     questions: list[str] = []
+    missing: dict[str, None] = {}
+
+    def ask(field: str, question: str) -> None:
+        if field not in missing:
+            missing[field] = None
+            questions.append(question)
+
     variables = []
     constraints = []
     objective = None
     feasible = False
     if plan.intent == "ambiguous":
-        questions.append("What single computational goal should this request address?")
+        ask("problem.kind", "What single computational goal should this request address?")
     elif plan.intent not in ("optimization", "constraint_satisfaction"):
-        questions.append(
-            f"Can you provide the {plan.intent} details as structured QX-IR for validation?"
+        ask(
+            "problem",
+            f"Can you provide the {plan.intent} details as structured QX-IR for validation?",
         )
     else:
         for i, clause in enumerate(plan.clauses, 1):
@@ -120,40 +136,83 @@ def compile_request(provider: Provider, request: RequestText) -> Result:
                 else:
                     raise ValueError
             except ValueError:
-                questions.append(
-                    f"Can you restate clause {i} as an explicit linear goal, domain or constraint?"
+                ask(
+                    f"clauses.{i - 1}",
+                    f"Can you restate clause {i} as an explicit linear goal, domain or constraint?",
                 )
         if not variables:
-            questions.append("What are the variable names, types and both bounds?")
+            ask("variables", "What are the variable names, types and both bounds?")
         if plan.intent == "optimization" and (objective is None or feasible):
-            questions.append("What single expression should be minimized or maximized?")
+            ask("objective", "What single expression should be minimized or maximized?")
         if plan.intent == "constraint_satisfaction" and (
             not feasible or not constraints or objective
         ):
-            questions.append("Can you confirm a feasibility goal and specify its constraints?")
-    if request.policy is None:
-        questions.append("What time limit in seconds, budget and currency should the policy use?")
-    problem = None
-    if not questions:
+            ask("constraints", "Can you confirm a feasibility goal and specify its constraints?")
+    policy = request.policy
+    for key, label in (
+        ("time_limit_seconds", "time limit in seconds"),
+        ("budget", "compute budget"),
+        ("currency", "three-letter currency code"),
+    ):
+        if getattr(policy, key, None) is None:
+            ask("policy." + key, f"What {label} should the compute policy use?")
+    placement = request.placement
+    cloud = (
+        placement is not None
+        or re.search(r"\b(?:cloud|workloads?|placement)\b", source, re.I) is not None
+    )
+    if cloud:
+        for key, label in (
+            ("workloads", "workloads with CPU, memory and allowed regions"),
+            ("resources", "resources with capacities and regions"),
+            ("affinities", "affinity rules (send [] for none)"),
+        ):
+            if getattr(placement, key, None) is None:
+                ask("placement." + key, f"Can you supply {label}?")
+    if isinstance(placement, PlacementDraft):
+        for collection, items in (
+            ("workloads", placement.workloads),
+            ("resources", placement.resources),
+        ):
+            for index, item in enumerate(items or []):
+                for name in type(item).model_fields:
+                    if getattr(item, name) is None:
+                        path = f"placement.{collection}.{index}.{name}"
+                        ask(path, f"What is the value of {path}?")
+    problem: ProblemCreate | CloudCreate | None = None
+    assumptions: list[str] = []
+    if not questions and policy is not None:
         candidate: dict[str, Any] = {
-            "schema_version": "1.0.0",
+            "schema_version": "1.1.0" if cloud else "1.0.0",
             "metadata": {"title": parts[0], "description": source},
             "problem": {"kind": plan.intent},
             "variables": variables,
             "constraints": constraints,
             "objective": objective,
-            "policy": request.policy,
+            "policy": policy.model_dump(exclude_unset=True),
         }
         try:
-            problem = ProblemCreate.model_validate(candidate)
-        except ValidationError:
-            questions.append(
-                "Can you check bounds, duplicate names, zero terms or undeclared variables?"
-            )
+            if placement is not None:
+                candidate["placement"] = placement.model_dump()
+                problem = CloudCreate.model_validate(candidate)
+            else:
+                problem = ProblemCreate.model_validate(candidate)
+        except ValidationError as exc:
+            for error in exc.errors(include_input=False):
+                field = ".".join(map(str, error["loc"])) or "problem"
+                ask(field, f"Can you correct {field}? {error['msg']}")
+        if problem:
+            assumptions = [
+                f"QX-IR default: policy.{name} = {getattr(problem.policy, name)}"
+                for name in ComputePolicy.model_fields
+                if name not in policy.model_fields_set
+            ]
     return Result(
         provider=provider.name,
         status="compiled" if problem else "needs_clarification",
         plan=plan,
         questions=questions,
+        missing_fields=list(missing),
+        assumptions=assumptions,
         problem=problem,
     )
