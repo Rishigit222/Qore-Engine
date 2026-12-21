@@ -1,0 +1,11 @@
+{
+  "workloads": [
+    {"name":"api","cpu_millicores":1500,"memory_mib":1024,"allowed_regions":["east"]},
+    {"name":"db","cpu_millicores":2500,"memory_mib":3072,"allowed_regions":["east","west"]}
+  ],
+  "resources": [
+    {"name":"a","cpu_millicores":2000,"memory_mib":4096,"region":"east"},
+    {"name":"b","cpu_millicores":1000,"memory_mib":4096,"region":"west"}
+  ],
+  "affinities":[{"kind":"anti_affinity","left":"api","right":"db"}]
+}

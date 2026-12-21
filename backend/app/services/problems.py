@@ -1,7 +1,9 @@
 from uuid import UUID, uuid4
 
 from app.repositories.problems import Problems
+from app.schemas.features import Features, Placement
 from app.schemas.problems import ProblemCreate, QXProblem
+from app.services.features import extract
 
 
 class MissingProblem(Exception):
@@ -25,3 +27,8 @@ class ProblemService:
 
     def page(self, limit: int, offset: int) -> list[QXProblem]:
         return self.repo.page(limit, offset)
+
+    def features(self, key: UUID, placement: Placement | None) -> Features:
+        vector = extract(self.get(key), placement)
+        self.repo.store_features(vector, placement)
+        return vector

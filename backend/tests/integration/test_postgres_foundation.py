@@ -93,14 +93,18 @@ def test_alembic_baseline_and_reversible_migration(
     config = Config("alembic.ini")
     command.upgrade(config, "head")
     with database.engine.connect() as connection:
-        assert MigrationContext.configure(connection).get_current_revision() == "0002_problems"
-        assert inspect(connection).get_table_names() == ["alembic_version", "qx_problems"]
+        assert MigrationContext.configure(connection).get_current_revision() == "0003_features"
+        assert sorted(inspect(connection).get_table_names()) == [
+            "alembic_version",
+            "qx_features",
+            "qx_problems",
+        ]
     command.downgrade(config, "base")
     with database.engine.connect() as connection:
         assert MigrationContext.configure(connection).get_current_revision() is None
     command.upgrade(config, "head")
     with database.engine.connect() as connection:
-        assert MigrationContext.configure(connection).get_current_revision() == "0002_problems"
+        assert MigrationContext.configure(connection).get_current_revision() == "0003_features"
 
 
 def test_real_connection_and_session(database: Database) -> None:
@@ -210,7 +214,9 @@ def test_migration_auth_failure_is_sanitized(
     assert invalid not in output
 
 
-def test_problem_api(postgres_settings: BackendSettings, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_problem_api(
+    database: Database, postgres_settings: BackendSettings, monkeypatch: pytest.MonkeyPatch
+) -> None:
     from uuid import uuid4
 
     from app.schemas.problems import QXProblem
@@ -236,3 +242,19 @@ def test_problem_api(postgres_settings: BackendSettings, monkeypatch: pytest.Mon
         ordered = sorted([created.json(), second], key=lambda row: row["problem_id"])
         assert client.get(path).json() == ordered
         assert client.get(path + "?limit=1&offset=1").json() == ordered[1:]
+        endpoint = f"{path}/{first.problem_id}/features"
+        assert client.post(f"{path}/{uuid4()}/features").status_code == 404
+        assert client.post(endpoint, json={}).status_code == 422
+        basic = client.post(endpoint).json()
+        assert basic["cloud"] is None and basic["variable_count"] == 1
+        placement = json.loads(Path("examples/placement.json").read_text())
+        result = client.post(endpoint, json=placement).json()
+        assert result["cloud"]["region_compatibility"] == 0.75
+        assert client.post(endpoint, json=placement).json() == result
+    with database.session() as session:
+        rows = session.execute(
+            text("SELECT vector, placement FROM qx_features WHERE problem_id=:id"),
+            {"id": first.problem_id},
+        ).all()
+        assert len(rows) == 2
+        assert (result, placement) in rows and (basic, None) in rows

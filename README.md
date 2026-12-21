@@ -1,10 +1,12 @@
-# Project QX v0.5.0 — Phase 3
+# Project QX v0.6.0 — Phase 4
+
+See the [feature extraction guide](docs/features.md) for the new endpoint and definitions.
 
 See the [compiler guide](docs/compiler.md) for parsing, clarification and validation.
 
 See [QX-IR and API examples](docs/qx-ir.md). The canonical backend adds POST and GET
 /api/v1/problems and GET /api/v1/problems/{problem_id}. Apply migration
-0002_problems before use. The database now stores problem documents. No solver
+0003_features before use. The database now stores problem documents. No solver
 runs. Keep access private until authentication and tenant isolation are added.
 The following Phase 1 notes describe the previous release and setup.
 
@@ -140,4 +142,4 @@ verification environment. The native server and database were actually executed.
 - [Historical Phase 0 report](docs/phase-0.md)
 - [Historical Phase 1 gateway report](docs/phase-1.md)
 
-Phase 4 requires explicit owner approval.
+Phase 5 requires explicit owner approval.

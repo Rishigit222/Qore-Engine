@@ -65,6 +65,7 @@ def test_routes_with_explicit_service_override(
             "/api/v1/compiler/clarify",
             "/api/v1/problems",
             "/api/v1/problems/{problem_id}",
+            "/api/v1/problems/{problem_id}/features",
             "/health",
             "/ready",
             "/api/v1/system/info",

@@ -7,6 +7,7 @@ from starlette.responses import JSONResponse
 
 from app.core.dependencies import get_session
 from app.repositories.problems import Problems
+from app.schemas.features import Features, Placement
 from app.schemas.problems import ProblemCreate, QXProblem
 from app.services.problems import ProblemService
 from qx.api.errors import error_response, request_id_from
@@ -47,3 +48,8 @@ def page(
     offset: Annotated[int, Query(ge=0, le=2147483647)] = 0,
 ) -> list[QXProblem]:
     return problems.page(limit, offset)
+
+
+@router.post("/{problem_id}/features", responses={404: {"model": ErrorEnvelope}})
+def features(problem_id: UUID, problems: Injected, placement: Placement | None = None) -> Features:
+    return problems.features(problem_id, placement)
