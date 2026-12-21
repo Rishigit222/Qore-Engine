@@ -6,11 +6,12 @@ from uuid import uuid4
 from app.compiler.confirmation import fingerprint
 from app.config import BackendSettings
 from app.quantum import braket, circuit
-from app.quantum.maxcut import baseline, build_qubo, cut, energy, graph_for, remaining
+from app.quantum.maxcut import InvalidGraph, baseline, build_qubo, cut, energy, graph_for, remaining
 from app.schemas.documents import StoredDocument
 from app.schemas.executions import Outcome
 from app.schemas.problems import QXProblem
 from app.schemas.quantum import Details, Device, Mode, Options, QuantumExecution, Target
+from app.schemas.routing import Candidate
 from app.solvers.contracts import Backend, Capabilities, Limits, Solver, UnavailableReason
 from app.solvers.registry import SolverRegistry, SolverUnavailable
 
@@ -78,6 +79,25 @@ class QuantumSolver(Solver):
         ):
             return "disabled"
         return None
+
+    def assess(self, problem: StoredDocument, options: Options) -> Candidate | str:
+        if self.mode == "mock":
+            return "Mock adapters are excluded from recommendations"
+        try:
+            graph_for(problem, options.qubits)
+        except InvalidGraph:
+            return "Requires supported undirected Max-Cut and matching qubits"
+        if not problem.policy.allow_quantum:
+            return "Quantum execution prohibited by policy"
+        if self.mode == "qpu":
+            try:
+                cost = braket.quote(self.config, problem.policy, options)
+            except PermissionError:
+                return "Hardware permission, explicit opt-in or USD budget insufficient"
+            return self.offer(
+                problem, cost, "Configured QPU sampling within estimated spending caps"
+            )
+        return self.offer(problem, 0.0, "Local QAOA simulation with exact Max-Cut baseline")
 
     def solve(self, problem: StoredDocument, *, options: Options | None = None) -> QuantumExecution:
         if self.unavailable_reason():

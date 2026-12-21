@@ -10,6 +10,8 @@ from ortools.sat.python import cp_model as cp
 
 from app.schemas.documents import CloudProblem, StoredDocument
 from app.schemas.executions import Outcome
+from app.schemas.quantum import Options
+from app.schemas.routing import Candidate
 from app.solvers.contracts import Backend, Capabilities, Limits, Solver
 
 
@@ -98,6 +100,13 @@ class PlacementSolver(Solver):
     def unavailable_reason(self) -> None:
         return None
 
+    def assess(self, problem: StoredDocument, options: Options) -> Candidate | str:
+        try:
+            check_profile(problem)
+        except Unsupported:
+            return "Requires supported binary placement and integer costs within solver limits"
+        return self.offer(problem, 0.0, "Local exact placement solver with a bounded search")
+
     def solve(self, problem: StoredDocument) -> Outcome:
         deadline = monotonic() + min(MAX_SECONDS, problem.policy.time_limit_seconds)
         doc = check_profile(problem)
@@ -174,6 +183,16 @@ class CpSat(PlacementSolver):
 class Enumeration(PlacementSolver):
     key = "exact-enumeration"
     version = "1.0.0"
+
+    def assess(self, problem: StoredDocument, options: Options) -> Candidate | str:
+        offer = super().assess(problem, options)
+        if (
+            isinstance(problem, CloudProblem)
+            and len(problem.placement.resources) ** len(problem.placement.workloads) > 100000
+        ):
+            return "Exceeds 100000 assignment combinations"
+        return offer
+
     extra = ("At most 100000 assignment combinations",)
 
     def search(self, doc: CloudProblem, deadline: float) -> Outcome:

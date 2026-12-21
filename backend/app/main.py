@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from sqlalchemy.exc import OperationalError, TimeoutError
 from starlette.concurrency import run_in_threadpool
 
-from app.api import auth, classical, compiler, problems, quantum, solvers
+from app.api import auth, classical, compiler, problems, quantum, routing, solvers
 from app.api.routes import router
 from app.compiler.providers import BedrockProvider, MockProvider
 from app.config import BackendSettings, load_settings
@@ -82,6 +82,7 @@ def create_app(
     app.include_router(solvers.router)
     app.include_router(classical.router)
     app.include_router(quantum.router)
+    app.include_router(routing.router)
     app.add_exception_handler(MissingProblem, problems.missing)
     app.add_exception_handler(OperationalError, service_not_ready_handler)
     app.add_exception_handler(TimeoutError, service_not_ready_handler)

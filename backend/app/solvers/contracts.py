@@ -8,6 +8,8 @@ from pydantic import BaseModel, Field, JsonValue, model_validator
 
 from app.schemas.documents import CloudProblem, StoredDocument
 from app.schemas.problems import IR, QXProblem, Text
+from app.schemas.quantum import Options
+from app.schemas.routing import Candidate
 
 Identifier = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_.-]{0,95}$")]
 Kind = Literal[
@@ -108,6 +110,22 @@ class Solver(ABC):
     @property
     def estimate_quality(self) -> Callable[[StoredDocument], QualityEstimate | None] | None:
         return None
+
+    def assess(self, problem: StoredDocument, options: Options) -> Candidate | str:
+        """Return a bounded offer or a reason to exclude. Never execute here."""
+        return "No routing profile declared"
+
+    def offer(self, problem: StoredDocument, cost: float, reason: str) -> Candidate:
+        cap = self.capabilities
+        limit = problem.policy.time_limit_seconds
+        return Candidate(
+            solver_id=cap.id,
+            solver_version=cap.version,
+            backend_id=cap.backend.id,
+            cost_usd=cost,
+            time_limit_seconds=min(limit, cap.limits.max_time_seconds or limit),
+            rationale=reason,
+        )
 
     @abstractmethod
     def solve(self, problem: StoredDocument) -> BaseModel:

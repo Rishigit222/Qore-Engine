@@ -122,14 +122,16 @@ def test_alembic_baseline_and_reversible_migration(
         assert tuple(row) == (UUID(int=0), UUID(int=0), json.loads(doc), {})
     command.check(config)
     with database.engine.connect() as connection:
-        assert MigrationContext.configure(connection).get_current_revision() == "0007_executions"
+        assert MigrationContext.configure(connection).get_current_revision() == "0008_routing"
         assert sorted(inspect(connection).get_table_names()) == [
             "alembic_version",
             "qx_accounts",
+            "qx_benchmarks",
             "qx_confirmations",
             "qx_executions",
             "qx_features",
             "qx_problems",
+            "qx_router_models",
             "qx_sessions",
         ]
     command.downgrade(config, "base")
@@ -137,7 +139,7 @@ def test_alembic_baseline_and_reversible_migration(
         assert MigrationContext.configure(connection).get_current_revision() is None
     command.upgrade(config, "head")
     with database.engine.connect() as connection:
-        assert MigrationContext.configure(connection).get_current_revision() == "0007_executions"
+        assert MigrationContext.configure(connection).get_current_revision() == "0008_routing"
 
 
 def test_real_connection_and_session(database: Database) -> None:
@@ -345,7 +347,7 @@ def test_tenant_isolation(
         command.downgrade(config, "0003_features")
     assert exc.value.code == 1
     with database.engine.connect() as conn:
-        assert MigrationContext.configure(conn).get_current_revision() == "0007_executions"
+        assert MigrationContext.configure(conn).get_current_revision() == "0008_routing"
 
 
 AUTH = "/api/v1/auth"
@@ -690,3 +692,109 @@ def test_quantum_api(
     with signed_in(app, outsider) as client:
         assert client.get(path).status_code == 404
         assert client.post(compute, json=body).status_code == 404
+
+
+def test_router_and_benchmarks(
+    postgres_settings: BackendSettings, database: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from uuid import uuid4
+
+    from app.repositories.executions import Executions
+    from app.repositories.routing import Evidence
+    from app.routing import cli
+    from app.routing.benchmarks import benchmark
+    from app.routing.learning import MIN_GROUPS, retrain, supported
+
+    for key, value in settings_environment(postgres_settings).items():
+        monkeypatch.setenv(key, value)
+    command.upgrade(Config("alembic.ini"), "head")
+    tenant = uuid4()
+    owner = make_account(database, tenant)
+    peer = make_account(database, tenant, "peer")
+    outsider = make_account(database, uuid4())
+    app = create_app(postgres_settings)
+    registry = app.state.dependencies.solvers
+    endpoint = "/api/v1/router/decide"
+    with signed_in(app, owner) as client:
+        uid = UUID(client.get(AUTH + "/me").json()["user_id"])
+        repo = Executions(database, tenant, uid)
+        store = Evidence(repo)
+        for i in range(MIN_GROUPS):
+            doc = json.loads(Path("examples/classical-feasible.json").read_text())
+            doc["placement"]["resources"][0]["cpu_millicores"] += i * 20
+            pid = client.post("/api/v1/problems", json=doc).json()["problem_id"]
+            body = {"problem_id": pid}
+            if not i:
+                assert client.post(endpoint, json=body).status_code == 409
+                assert (
+                    client.post(endpoint, json=body, headers={"X-QX-CSRF": "bad"}).status_code
+                    == 403
+                )
+                assert (
+                    client.post(endpoint, json={**body, "tenant_id": str(tenant)}).status_code
+                    == 422
+                )
+            receipt = client.post(
+                "/api/v1/compiler/confirm",
+                json={**body, "reviewed_problem": doc, "confirmed": True},
+            ).json()
+            if not i:
+                response = client.post(endpoint, json=body)
+                assert response.status_code == 200
+                result = response.json()
+                assert result["strategy"] == "rule_based" and not result["quantum_suitable"]
+                assert result["selected"]["solver_id"] == "ortools-cp-sat"
+                assert result["alternatives"][0]["solver_id"] == "exact-enumeration"
+                assert result["selected"]["prediction"]["runtime_seconds"] is None
+                assert result["problem_digest"] == receipt["digest"]
+                assert store.observations() == [] and retrain(store) is None
+            rows = benchmark(repo, registry, UUID(pid))
+            assert len(rows) == 2 and all(row.verified and row.objective == 4 for row in rows)
+        assert len(store.observations()) == 2 * MIN_GROUPS
+        model = retrain(store)
+        assert model and store.latest() == model
+        decision = client.post(endpoint, json=body).json()
+        if model.model_score > model.baseline_score and supported(
+            rows[0].features, model.minimum, model.maximum
+        ):
+            assert decision["strategy"] == "lightgbm"
+            assert decision["model_version"] == str(model.version)
+        else:
+            assert decision["strategy"] == "rule_based"
+        with monkeypatch.context() as patch:
+            patch.setattr(cli, "getpass", lambda: owner["password"])
+            patch.setattr(cli, "create_app", lambda: create_app(postgres_settings))
+            args = ["qx-router", "--tenant", str(tenant), "--username", owner["username"]]
+            patch.setattr(sys, "argv", [*args, "--benchmark", pid])
+            cli.main()
+            assert len(store.observations()) == 2 * MIN_GROUPS + 2
+            patch.setattr(sys, "argv", [*args, "--retrain"])
+            cli.main()
+        newer = store.latest()
+        assert newer and newer.version != model.version and store.latest() == newer
+        for enabled in (False, True):
+            graph = json.loads(Path("examples/max-cut.json").read_text())
+            graph["policy"]["allow_quantum"] = enabled
+            graph_id = client.post("/api/v1/problems", json=graph).json()["problem_id"]
+            graph_body = {"problem_id": graph_id}
+            assert (
+                client.post(
+                    "/api/v1/compiler/confirm",
+                    json={**graph_body, "reviewed_problem": graph, "confirmed": True},
+                ).status_code
+                == 200
+            )
+            route = client.post(endpoint, json=graph_body).json()
+            assert route["quantum_suitable"] is enabled
+            if enabled:
+                assert route["selected"]["solver_id"] == "pennylane-qaoa"
+                measured = benchmark(repo, registry, UUID(graph_id))
+                assert len(measured) == 1 and measured[0].backend_id == "pennylane.default-qubit"
+            else:
+                assert route["selected"] is None
+    for account, status in ((peer, 409), (outsider, 404)):
+        with signed_in(app, account) as client:
+            assert client.post(endpoint, json=body).status_code == status
+            me = client.get(AUTH + "/me").json()
+            other = Evidence(Executions(database, UUID(me["tenant_id"]), UUID(me["user_id"])))
+            assert other.latest() is None and other.observations() == []

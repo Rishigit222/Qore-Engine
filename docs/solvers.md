@@ -11,7 +11,7 @@ session store and returns 503 if that store is unavailable.
 curl -b "$COOKIE_JAR" "$BASE_URL/api/v1/solvers"
 ```
 
-The v0.12.0 application registers ortools-cp-sat and exact-enumeration
+The v0.13.0 application registers ortools-cp-sat and exact-enumeration
 on local.cpu. Both support the [classical assignment format](classical.md).
 The [quantum adapters](quantum.md) include pennylane-qaoa and braket-mock locally.
 Paid braket is disabled by default. Responses are ordered by ID.
@@ -64,3 +64,5 @@ unusable IDs. Resolution is neither permission nor selection. All compute
 paths must first load the current user's confirmed document via
 require_confirmed, enforce compatibility, budgets and explicit permissions,
 and verify outputs independently. See [Phase 6](classical.md) for the synchronous endpoints.
+
+For [routing](routing.md), implement the side-effect-free assess method to return a bounded offer or an exclusion reason. Undeclared profiles are excluded by default.

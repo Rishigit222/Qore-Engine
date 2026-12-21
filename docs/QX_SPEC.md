@@ -64,13 +64,16 @@ PennyLane QAOA simulator for small Max-Cut with QUBO, configurable
   opt-in, cost caps and classical baselines. POST /api/v1/compute/quantum
   and GET /api/v1/quantum/devices.
 
-## Separate approval required
+## [Phase 8 adaptive computational router](routing.md)
 
-- 8. POST /api/v1/router/decide. Start with labeled compatibility and budget
+POST /api/v1/router/decide. Start with labeled compatibility and budget
   rules. Build benchmark storage and a runner before training LightGBM or
   XGBoost with sufficient records. Rank quality, runtime, cost and reliability.
   Report alternatives, rationale, uncertainty and quantum suitability.
   Version retraining and compare against fixed rules on held-out data.
+
+## Separate approval required
+
 - 9. POST and GET /api/v1/jobs, GET /api/v1/jobs/{id}, POST /api/v1/jobs/{id}/cancel.
   Redis workers, SQS and Step Functions adapters. Use QUEUED, RUNNING,
   COMPLETED, FAILED, CANCELLED and TIMEOUT. Return 202 with job IDs for
