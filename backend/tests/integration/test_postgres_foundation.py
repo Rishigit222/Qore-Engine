@@ -422,11 +422,12 @@ def test_sessions(
         assert "no-store" in discovery.headers["cache-control"]
         assert [r["id"] for r in discovery.json()] == [
             "braket",
+            "braket-mock",
             "exact-enumeration",
             "ortools-cp-sat",
             "pennylane-qaoa",
         ]
-        assert [row["available"] for row in discovery.json()] == [False, True, True, False]
+        assert [row["available"] for row in discovery.json()] == [False, True, True, True, True]
         assert "no-store" in client.get(AUTH + "/me").headers["cache-control"]
         assert client.post(AUTH + "/logout").status_code == 422
         assert client.post(AUTH + "/logout", headers=LOGIN_HEADER).status_code == 403
@@ -632,6 +633,57 @@ def test_classical_api(
         assert failure.json()["result"]["status"] == "ERROR" and "private" not in failure.text
     with signed_in(create_app(postgres_settings), owner) as client:
         assert client.get(path).json() == record
+    with signed_in(app, peer) as client:
+        assert client.get(path).status_code == 404
+        assert client.post(compute, json=body).status_code == 409
+    with signed_in(app, outsider) as client:
+        assert client.get(path).status_code == 404
+        assert client.post(compute, json=body).status_code == 404
+
+
+def test_quantum_api(
+    postgres_settings: BackendSettings, database: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from uuid import uuid4
+
+    for key, value in settings_environment(postgres_settings).items():
+        monkeypatch.setenv(key, value)
+    command.upgrade(Config("alembic.ini"), "head")
+    tenant = uuid4()
+    owner = make_account(database, tenant)
+    peer = make_account(database, tenant, "peer")
+    outsider = make_account(database, uuid4())
+    app = create_app(postgres_settings)
+    compute = "/api/v1/compute/quantum"
+    confirm = "/api/v1/compiler/confirm"
+    with signed_in(app, owner) as client:
+        devices = client.get("/api/v1/quantum/devices").json()
+        assert {d["mode"]: d["available"] for d in devices} == {
+            "mock": True,
+            "qpu": False,
+            "simulator": True,
+        }
+        doc = json.loads(Path("examples/max-cut.json").read_text())
+        pid = client.post("/api/v1/problems", json=doc).json()["problem_id"]
+        body = {"problem_id": pid}
+        assert client.post(compute, json=body).status_code == 409
+        receipt = client.post(
+            confirm, json={**body, "reviewed_problem": doc, "confirmed": True}
+        ).json()
+        assert client.post(compute, json=body, headers={"X-QX-CSRF": "invalid"}).status_code == 403
+        assert client.post(compute, json={**body, "solver_id": "braket"}).status_code == 503
+        assert client.post(compute, json={**body, "options": {"qubits": 4}}).status_code == 422
+        for solver, mode in (("pennylane-qaoa", "simulator"), ("braket-mock", "mock")):
+            response = client.post(compute, json={**body, "solver_id": solver})
+            assert response.status_code == 200
+            record = response.json()
+            assert record["problem_digest"] == receipt["digest"]
+            assert record["quantum"]["mode"] == mode
+            assert record["quantum"]["baseline"]["optimum"] == 5
+            assert record["verified"] and record["result"]["status"] == "FEASIBLE"
+            assert record["result"]["objective"] == 5
+            path = "/api/v1/executions/" + record["execution_id"]
+            assert client.get(path).json() == record
     with signed_in(app, peer) as client:
         assert client.get(path).status_code == 404
         assert client.post(compute, json=body).status_code == 409

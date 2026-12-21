@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from sqlalchemy.exc import OperationalError, TimeoutError
 from starlette.concurrency import run_in_threadpool
 
-from app.api import auth, classical, compiler, problems, solvers
+from app.api import auth, classical, compiler, problems, quantum, solvers
 from app.api.routes import router
 from app.compiler.providers import BedrockProvider, MockProvider
 from app.config import BackendSettings, load_settings
@@ -22,6 +22,7 @@ from app.services.auth import Auth
 from app.services.problems import MissingProblem
 from app.services.system import RuntimeState, SystemService
 from app.solvers.classical import CpSat, Enumeration
+from app.solvers.quantum import TARGETS, QuantumSolver
 from app.solvers.registry import SolverRegistry
 from qx.api.schemas import ErrorEnvelope
 
@@ -66,7 +67,11 @@ def create_app(
         responses={500: {"model": ErrorEnvelope, "description": "Internal server error"}},
     )
     app.state.dependencies = Dependencies(
-        solvers=registry if registry is not None else SolverRegistry([CpSat(), Enumeration()]),
+        solvers=registry
+        if registry is not None
+        else SolverRegistry(
+            [CpSat(), Enumeration(), *(QuantumSolver(key, config) for key in TARGETS)]
+        ),
         database=database,
         system=system,
         auth=Auth(Accounts(database), config.tenant_id),
@@ -76,6 +81,7 @@ def create_app(
     app.include_router(auth.router)
     app.include_router(solvers.router)
     app.include_router(classical.router)
+    app.include_router(quantum.router)
     app.add_exception_handler(MissingProblem, problems.missing)
     app.add_exception_handler(OperationalError, service_not_ready_handler)
     app.add_exception_handler(TimeoutError, service_not_ready_handler)

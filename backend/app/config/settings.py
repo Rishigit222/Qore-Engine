@@ -25,6 +25,16 @@ class BackendSettings(Settings):
             return None
         return UUID(value) if isinstance(value, str) else value
 
+    quantum_enabled: bool = True
+    braket_enabled: bool = False
+    braket_device_arn: str = Field(
+        default="", pattern=r"^$|^arn:aws:braket:[a-z0-9-]+::device/qpu/[A-Za-z0-9._/-]+$"
+    )
+    braket_bucket: str = ""
+    braket_task_microusd: int = Field(default=0, ge=0, le=10**10)
+    braket_shot_microusd: int = Field(default=0, ge=0, le=10**10)
+    braket_cap_microusd: int = Field(default=0, ge=0, le=10**10)
+
     ai_provider: Literal["mock", "bedrock"] = "mock"
     bedrock_model_id: Nonblank | None = None
     bedrock_region: Nonblank | None = None
@@ -48,6 +58,14 @@ class BackendSettings(Settings):
 
     @model_validator(mode="after")
     def require_verified_tls(self) -> Self:
+        if self.braket_enabled and not (
+            self.braket_device_arn
+            and self.braket_bucket.strip()
+            and self.braket_task_microusd
+            and self.braket_shot_microusd
+            and self.braket_cap_microusd
+        ):
+            raise ValueError("Braket requires QPU ARN, bucket, prices and spending cap")
         if self.ai_provider == "bedrock" and not (self.bedrock_model_id and self.bedrock_region):
             raise ValueError("Bedrock requires model ID and region")
         if self.environment in {"staging", "production"} and self.db_sslmode != "verify-full":

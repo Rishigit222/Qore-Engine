@@ -1,9 +1,10 @@
-# Project QX v0.11.0 — Classical placement
+# Project QX v0.12.0 — Quantum Max-Cut
 
 See the [specification](../docs/QX_SPEC.md), [QX-IR and migration guide](../docs/qx-ir.md),
 [compiler](../docs/compiler.md) and [feature extraction](../docs/features.md).
 Authenticated GET /api/v1/solvers exposes the [solver registry](../docs/solvers.md).
 See [classical execution](../docs/classical.md) for CP-SAT and exact enumeration.
+See [quantum execution](../docs/quantum.md) for Max-Cut, device discovery and paid-run controls.
 Apply 0007_executions and follow the [authentication guide](../docs/auth.md) to provision
 accounts. Problem, compiler and solver routes require authenticated sessions.
 Explicit confirmation is required before each distinct problem can be solved.

@@ -4,6 +4,7 @@ from uuid import UUID
 from app.database.connection import Database
 from app.models.execution import ExecutionRow
 from app.schemas.executions import Execution
+from app.schemas.quantum import QuantumExecution
 
 
 class Executions:
@@ -28,4 +29,7 @@ class Executions:
     def get(self, key: UUID) -> Execution | None:
         with self.db.session() as session:
             row = session.get(ExecutionRow, (self.tenant_id, self.user_id, key))
-            return Execution.model_validate_json(json.dumps(row.record)) if row else None
+            if row is None:
+                return None
+            model = QuantumExecution if "quantum" in row.record else Execution
+            return model.model_validate_json(json.dumps(row.record))

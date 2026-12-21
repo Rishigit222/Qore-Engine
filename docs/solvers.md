@@ -11,9 +11,10 @@ session store and returns 503 if that store is unavailable.
 curl -b "$COOKIE_JAR" "$BASE_URL/api/v1/solvers"
 ```
 
-The v0.11.0 application registers ortools-cp-sat and exact-enumeration
+The v0.12.0 application registers ortools-cp-sat and exact-enumeration
 on local.cpu. Both support the [classical assignment format](classical.md).
-braket and pennylane-qaoa remain unavailable. Responses are ordered by ID.
+The [quantum adapters](quantum.md) include pennylane-qaoa and braket-mock locally.
+Paid braket is disabled by default. Responses are ordered by ID.
 The registry is app-scoped and holds no user data.
 
 ## Frontend contract

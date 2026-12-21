@@ -57,12 +57,15 @@ changing routes. Phase 6 supplies two executable CPU adapters.
   Deterministic feasible and infeasible datasets are in backend/examples. POST /api/v1/compute/classical and GET /api/v1/executions/{id}.
   Outcomes are OPTIMAL, FEASIBLE, INFEASIBLE, UNKNOWN, TIMEOUT and ERROR.
 
-## Separate approval required
+## [Phase 7 quantum execution](quantum.md)
 
-- 7. PennyLane QAOA simulator for small Max-Cut with QUBO, configurable
+PennyLane QAOA simulator for small Max-Cut with QUBO, configurable
   qubits, depth, optimizer and shots. Separate Braket backend and mock, paid
   opt-in, cost caps and classical baselines. POST /api/v1/compute/quantum
   and GET /api/v1/quantum/devices.
+
+## Separate approval required
+
 - 8. POST /api/v1/router/decide. Start with labeled compatibility and budget
   rules. Build benchmark storage and a runner before training LightGBM or
   XGBoost with sufficient records. Rank quality, runtime, cost and reliability.

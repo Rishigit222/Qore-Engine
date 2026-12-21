@@ -1,0 +1,14 @@
+{
+  "schema_version": "1.0.0",
+  "metadata": {"title": "Weighted triangle", "seed": 42},
+  "policy": {"time_limit_seconds": 30, "budget": 0, "currency": "USD", "allow_quantum": true, "allow_qpu": false},
+  "problem": {
+    "kind": "graph", "operation": "max_cut", "directed": false,
+    "nodes": ["a", "b", "c"],
+    "edges": [
+      {"source": "a", "target": "b", "weight": 3},
+      {"source": "b", "target": "c", "weight": 2},
+      {"source": "c", "target": "a", "weight": 1}
+    ]
+  }
+}
