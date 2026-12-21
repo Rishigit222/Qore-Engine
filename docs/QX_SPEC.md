@@ -24,7 +24,7 @@ the PostgreSQL suite. Verify publication and wait for the next approval.
 2. [QX-IR](qx-ir.md) with versioned variables, objectives, constraints,
    placement resources, metadata and policy. POST and GET /api/v1/problems,
    GET /api/v1/problems/{problem_id}. The UUID comes from the server. Both
-   problem and feature tables carry tenant_id. Deployment scope is temporary.
+   problem and feature tables carry tenant_id. Scope comes from an authenticated account.
 3. [Compiler](compiler.md) with provider abstraction, Bedrock and a local mock.
    POST /api/v1/compiler/parse, /validate and /clarify. Validate all documents,
    ask for missing facts and never invent numerical inputs. Structured missing
@@ -33,11 +33,14 @@ the PostgreSQL suite. Verify publication and wait for the next approval.
    Extract deterministic versioned structure, size, sparsity, interactions
    and optional cloud placement metrics without an LLM.
 
+## [Authentication and tenant identity](auth.md)
+
+- Implemented POST /api/v1/auth/login,
+  POST /api/v1/auth/logout and GET /api/v1/auth/me with FastAPI and pwdlib,
+  secure HttpOnly cookies, CSRF protection and authenticated tenant scope.
+
 ## Separate approval required
 
-- Authentication follows Phase 2 remediation. Add POST /api/v1/auth/login,
-  POST /api/v1/auth/logout and GET /api/v1/auth/me with a maintained provider,
-  secure HttpOnly cookies, CSRF protection and authenticated tenant scope.
 - 5. GET /api/v1/solvers. Independent registry with real availability, ID,
   version, input schema, problem and variable types, backend, hardware,
   limits, cost and quality estimates, and verification needs. Extend without

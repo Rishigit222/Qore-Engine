@@ -14,22 +14,17 @@ ensures every feature belongs to a problem in the same tenant. Downgrade
 to 0003_features is blocked for nonlegacy ownership or non-1.0.0 documents.
 Do not downgrade further on a populated database.
 
-Set QX_TENANT_ID to a UUID on the backend. Local and test use the legacy
-scope when unset. Staging and production return 503 for problem routes
-without a configured scope. Compose is local only. Tenant scope comes from
-the server. A tenant_id in a request body is rejected and client headers
-cannot select the tenant. Other tenants' IDs return 404 and list pagination
-applies after filtering. This is application-level scoping without database
-row-level security or user authentication. Anyone reaching the instance
-shares its scope. Keep access private.
+Use the [authentication guide](auth.md) to provision an account and sign in.
+The authenticated account sets tenant scope. Other tenants' IDs return 404.
+Tenant filtering precedes pagination. No client tenant override is accepted.
 
 ## Cloud placement 1.1.0
 
 POST the [cloud example](../backend/examples/cloud-problem.json) from backend.
 
 ```sh
-curl -H 'Content-Type: application/json' --data @examples/cloud-problem.json \
-  http://localhost:8000/api/v1/problems
+curl -b "$COOKIE_JAR" -H "X-QX-CSRF: $CSRF" -H 'Content-Type: application/json' --data @examples/cloud-problem.json \
+  "$BASE_URL/api/v1/problems"
 ```
 
 The 201 response includes the submitted normalized fields and a server-assigned

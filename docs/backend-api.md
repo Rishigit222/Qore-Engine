@@ -1,9 +1,10 @@
-# Project QX v0.7.0 — Phase 2 remediation
+# Project QX v0.8.0 — Authentication and tenant identity
 
 See the [specification](QX_SPEC.md), [QX-IR and migration guide](qx-ir.md),
 [compiler](compiler.md) and [feature extraction](features.md).
-Apply 0004_tenants before serving. This release scopes storage per deployment.
-Keep access private pending authentication. No solver runs.
+Apply 0005_auth and follow the [authentication guide](auth.md) to provision
+accounts. Problem and compiler routes now require authenticated sessions.
+No solver runs.
 
 The following Phase 1 notes describe the previous release and setup.
 

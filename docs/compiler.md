@@ -1,5 +1,7 @@
 # Phase 3 compiler
 
+[Sign in](auth.md) and send X-QX-CSRF on all compiler requests.
+
 The stateless compiler neither saves nor executes problems. POST JSON to
 `/api/v1/compiler/parse` with explicit bounds and a compute policy.
 
@@ -34,7 +36,7 @@ QX_AI_PROVIDER defaults to mock, a local rule-based adapter. For paid AWS
 calls set QX_AI_PROVIDER=bedrock, QX_BEDROCK_REGION and QX_BEDROCK_MODEL_ID.
 Use an AWS role with model invocation access and a Converse model supporting
 forced tool use. Request text and answers leave the service in this mode.
-Keep private until authentication and rate limits are deployed. Each request
+Keep private until production rate limits are deployed. Each request
 allows at most two model calls, each with 2048 output tokens, 3 s connection
 and 15 s read timeouts. The QX-IR budget applies to future solving, not AWS
 inference. Local SDK stub tests do not establish live model compatibility.

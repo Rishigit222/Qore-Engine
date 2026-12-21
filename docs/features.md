@@ -4,14 +4,14 @@ Run `uv run alembic upgrade head` from backend with the application database
 configured. Migration 0003_features adds qx_features. Downgrading drops only
 that table when returning to 0002_problems.
 
-Create a problem through POST /api/v1/problems. Set PROBLEM_ID to the returned
+[Sign in](auth.md) first. Create a problem through POST /api/v1/problems. Set PROBLEM_ID to the returned
 UUID. From backend, request structural features alone or include a placement
 snapshot as the JSON body.
 
 ```sh
-url="http://localhost:8000/api/v1/problems/$PROBLEM_ID/features"
-curl -X POST "$url"
-curl -H 'Content-Type: application/json' --data @examples/placement.json "$url"
+url="$BASE_URL/api/v1/problems/$PROBLEM_ID/features"
+curl -b "$COOKIE_JAR" -H "X-QX-CSRF: $CSRF" -X POST "$url"
+curl -b "$COOKIE_JAR" -H "X-QX-CSRF: $CSRF" -H 'Content-Type: application/json' --data @examples/placement.json "$url"
 ```
 
 HTTP 200 returns a Features 1.0.0 vector. Unknown IDs return 404. Invalid

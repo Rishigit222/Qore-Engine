@@ -3,13 +3,12 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from importlib.metadata import version
-from uuid import UUID
 
 from fastapi import FastAPI
 from sqlalchemy.exc import OperationalError, TimeoutError
 from starlette.concurrency import run_in_threadpool
 
-from app.api import compiler, problems
+from app.api import auth, compiler, problems
 from app.api.routes import router
 from app.compiler.providers import BedrockProvider, MockProvider
 from app.config import BackendSettings, load_settings
@@ -17,7 +16,9 @@ from app.core.dependencies import Dependencies
 from app.core.errors import service_not_ready_handler
 from app.core.http import configure_http_boundary, log_lifecycle
 from app.database.connection import Database
+from app.repositories.auth import Accounts
 from app.repositories.health import PostgresHealthRepository
+from app.services.auth import Auth
 from app.services.problems import MissingProblem
 from app.services.system import RuntimeState, SystemService
 from qx.api.schemas import ErrorEnvelope
@@ -60,16 +61,14 @@ def create_app(settings: BackendSettings | None = None) -> FastAPI:
         redirect_slashes=False,
         responses={500: {"model": ErrorEnvelope, "description": "Internal server error"}},
     )
-    tenant_id = config.tenant_id
-    if tenant_id is None and config.environment in {"local", "test"}:
-        tenant_id = UUID(int=0)
     app.state.dependencies = Dependencies(
         database=database,
         system=system,
-        tenant_id=tenant_id,
+        auth=Auth(Accounts(database), config.tenant_id),
     )
     logger = configure_http_boundary(app, config.log_level)
     app.include_router(router)
+    app.include_router(auth.router)
     app.add_exception_handler(MissingProblem, problems.missing)
     app.add_exception_handler(OperationalError, service_not_ready_handler)
     app.add_exception_handler(TimeoutError, service_not_ready_handler)

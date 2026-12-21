@@ -8,14 +8,16 @@ import subprocess
 import sys
 import time
 from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Annotated
+from uuid import UUID
 
 import httpx2
 import pytest
 from alembic.config import Config
 from alembic.migration import MigrationContext
-from fastapi import Depends
+from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from sqlalchemy import inspect, text
@@ -120,18 +122,20 @@ def test_alembic_baseline_and_reversible_migration(
         assert tuple(row) == (UUID(int=0), UUID(int=0), json.loads(doc), {})
     command.check(config)
     with database.engine.connect() as connection:
-        assert MigrationContext.configure(connection).get_current_revision() == "0004_tenants"
+        assert MigrationContext.configure(connection).get_current_revision() == "0005_auth"
         assert sorted(inspect(connection).get_table_names()) == [
             "alembic_version",
+            "qx_accounts",
             "qx_features",
             "qx_problems",
+            "qx_sessions",
         ]
     command.downgrade(config, "base")
     with database.engine.connect() as connection:
         assert MigrationContext.configure(connection).get_current_revision() is None
     command.upgrade(config, "head")
     with database.engine.connect() as connection:
-        assert MigrationContext.configure(connection).get_current_revision() == "0004_tenants"
+        assert MigrationContext.configure(connection).get_current_revision() == "0005_auth"
 
 
 def test_real_connection_and_session(database: Database) -> None:
@@ -252,8 +256,9 @@ def test_problem_api(
         monkeypatch.setenv(key, value)
     command.upgrade(Config("alembic.ini"), "head")
     path = "/api/v1/problems"
+    account = make_account(database, uuid4())
     body = json.loads(Path("examples/problem.json").read_text())
-    with TestClient(create_app(postgres_settings)) as client:
+    with signed_in(create_app(postgres_settings), account) as client:
         assert client.post(path, json={**body, "problem_id": "forged"}).status_code == 422
         assert client.get(path + "?limit=101").status_code == 422
         assert client.get(path + "/bad").status_code == 422
@@ -264,7 +269,7 @@ def test_problem_api(
         first = QXProblem.model_validate_json(created.content)
         second = client.post(path, json=body).json()
         assert second["problem_id"] != str(first.problem_id)
-    with TestClient(create_app(postgres_settings)) as client:
+    with signed_in(create_app(postgres_settings), account) as client:
         assert client.get(f"{path}/{first.problem_id}").json() == created.json()
         ordered = sorted([created.json(), second], key=lambda row: row["problem_id"])
         assert client.get(path).json() == ordered
@@ -299,11 +304,11 @@ def test_tenant_isolation(
     config = Config("alembic.ini")
     command.upgrade(config, "head")
     a, b = uuid4(), uuid4()
-    first = create_app(postgres_settings.model_copy(update={"tenant_id": a}))
-    second = create_app(postgres_settings.model_copy(update={"tenant_id": b}))
+    app = create_app(postgres_settings)
+    account_a, account_b = make_account(database, a), make_account(database, b)
     path = "/api/v1/problems"
     data = json.loads(Path("examples/cloud-problem.json").read_text())
-    with TestClient(first) as owner, TestClient(second) as other:
+    with signed_in(app, account_a) as owner, signed_in(app, account_b) as other:
         assert owner.post(path, json={**data, "tenant_id": str(b)}).status_code == 422
         created = owner.post(path, json=data)
         assert created.status_code == 201
@@ -338,4 +343,147 @@ def test_tenant_isolation(
         command.downgrade(config, "0003_features")
     assert exc.value.code == 1
     with database.engine.connect() as conn:
-        assert MigrationContext.configure(conn).get_current_revision() == "0004_tenants"
+        assert MigrationContext.configure(conn).get_current_revision() == "0005_auth"
+
+
+AUTH = "/api/v1/auth"
+HTTPS = "https://testserver"
+LOGIN_HEADER = {"X-QX-CSRF": "login"}
+
+
+def make_account(db: Database, tenant: UUID) -> dict[str, str]:
+    from app.repositories.auth import Accounts
+    from app.schemas.auth import Login
+    from app.services.auth import provision
+
+    data = {"tenant_id": str(tenant), "username": "operator", "password": secrets.token_urlsafe(32)}
+    provision(Accounts(db), Login.model_validate(data))
+    return data
+
+
+@contextmanager
+def signed_in(app: FastAPI, data: dict[str, str]) -> Iterator[TestClient]:
+    with TestClient(app, base_url=HTTPS) as client:
+        result = client.post(AUTH + "/login", json=data, headers=LOGIN_HEADER)
+        assert result.status_code == 200
+        client.headers["X-QX-CSRF"] = result.json()["csrf_token"]
+        yield client
+
+
+def test_sessions(
+    postgres_settings: BackendSettings,
+    database: Database,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from uuid import uuid4
+
+    from app.core.security import COOKIE
+
+    for key, value in settings_environment(postgres_settings).items():
+        monkeypatch.setenv(key, value)
+    command.upgrade(Config("alembic.ini"), "head")
+    account = make_account(database, uuid4())
+    app = create_app(postgres_settings)
+    login = AUTH + "/login"
+    with TestClient(app, base_url=HTTPS) as client:
+        assert client.post(login, json=account).status_code == 422
+        assert (
+            client.post(
+                login, json=account, headers={**LOGIN_HEADER, "Sec-Fetch-Site": "cross-site"}
+            ).status_code
+            == 403
+        )
+        for wrong in (
+            {"password": secrets.token_urlsafe(32)},
+            {"tenant_id": str(uuid4())},
+            {"username": "absent"},
+        ):
+            assert (
+                client.post(login, json={**account, **wrong}, headers=LOGIN_HEADER).status_code
+                == 401
+            )
+        response = client.post(login, json=account, headers=LOGIN_HEADER)
+        assert response.status_code == 200
+        cookie = response.headers["set-cookie"].lower()
+        assert all(
+            v in cookie
+            for v in ["secure", "httponly", "samesite=strict", "path=/", "max-age=28800"]
+        )
+        assert "domain=" not in cookie
+        token = client.cookies[COOKIE]
+        user = response.json()
+        assert user["tenant_id"] == account["tenant_id"] and "password" not in response.text
+        assert client.get(AUTH + "/me").json() == user
+        assert "no-store" in client.get(AUTH + "/me").headers["cache-control"]
+        assert client.post(AUTH + "/logout").status_code == 422
+        assert client.post(AUTH + "/logout", headers=LOGIN_HEADER).status_code == 403
+        assert (
+            client.post(
+                "/api/v1/compiler/parse", headers=LOGIN_HEADER, json={"text": "help"}
+            ).status_code
+            == 403
+        )
+        headers = {"X-QX-CSRF": user["csrf_token"]}
+        assert (
+            client.post(
+                "/api/v1/compiler/parse", headers=headers, json={"text": "help"}
+            ).status_code
+            == 200
+        )
+        assert client.post(AUTH + "/logout", headers=headers).status_code == 204
+        assert COOKIE not in client.cookies
+        assert client.get(AUTH + "/me", headers={"Cookie": f"{COOKIE}={token}"}).status_code == 401
+    with signed_in(app, account) as client:
+        with database.engine.begin() as conn:
+            conn.execute(
+                text("UPDATE qx_sessions SET expires_at=now() WHERE tenant_id=:tenant"),
+                {"tenant": account["tenant_id"]},
+            )
+        assert client.get(AUTH + "/me").status_code == 401
+    with signed_in(app, account) as client:
+        with database.engine.begin() as conn:
+            conn.execute(
+                text("UPDATE qx_accounts SET active=false WHERE tenant_id=:tenant"),
+                {"tenant": account["tenant_id"]},
+            )
+        assert client.get(AUTH + "/me").status_code == 401
+        assert client.post(login, json=account, headers=LOGIN_HEADER).status_code == 401
+    logs = capsys.readouterr().err
+    assert account["password"] not in logs and token not in logs and user["csrf_token"] not in logs
+
+
+def test_provision_and_login(
+    postgres_settings: BackendSettings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from uuid import uuid4
+
+    from app import provision
+    from app.core.security import COOKIE
+
+    for key, value in settings_environment(postgres_settings).items():
+        monkeypatch.setenv(key, value)
+    command.upgrade(Config("alembic.ini"), "head")
+    tenant = str(uuid4())
+    secret = secrets.token_urlsafe(32)
+    monkeypatch.setattr(sys, "argv", ["provision", "--tenant-id", tenant, "--username", "operator"])
+    monkeypatch.setattr(provision, "getpass", lambda prompt: secret)
+    provision.main()
+    user_id = capsys.readouterr().out.strip().splitlines()[-1]
+    with pytest.raises(SystemExit):
+        provision.main()
+    assert secret not in capsys.readouterr().err
+    data = {"tenant_id": tenant, "username": "operator", "password": secret}
+    app = create_app(postgres_settings)
+    with signed_in(app, data) as client:
+        assert client.get(AUTH + "/me").json()["user_id"] == user_id
+        old = client.cookies[COOKIE]
+        altered = uuid4().hex + old[32:]
+        assert (
+            client.get(AUTH + "/me", headers={"Cookie": f"{COOKIE}={altered}"}).status_code == 401
+        )
+        result = client.post(AUTH + "/login", headers=LOGIN_HEADER, json=data)
+        assert result.status_code == 200 and client.cookies[COOKIE] != old
+        assert client.post(AUTH + "/logout").status_code == 403

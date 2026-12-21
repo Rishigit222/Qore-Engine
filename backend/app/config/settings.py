@@ -21,6 +21,8 @@ class BackendSettings(Settings):
     @field_validator("tenant_id", mode="before")
     @classmethod
     def parse_tenant(cls, value: object) -> object:
+        if value == "":
+            return None
         return UUID(value) if isinstance(value, str) else value
 
     ai_provider: Literal["mock", "bedrock"] = "mock"

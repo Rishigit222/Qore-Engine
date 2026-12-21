@@ -14,10 +14,16 @@ from app.compiler.contracts import (
     Result,
 )
 from app.compiler.service import compile_request
+from app.core.security import ERRORS, csrf
 from app.schemas.documents import CreateDocument
 from qx.api.schemas import ErrorEnvelope
 
-router = APIRouter(prefix="/api/v1/compiler", tags=["compiler"])
+router = APIRouter(
+    prefix="/api/v1/compiler",
+    tags=["compiler"],
+    dependencies=[Depends(csrf)],
+    responses={**ERRORS, 502: {"model": ErrorEnvelope}},
+)
 
 
 def provider(request: Request) -> Provider:

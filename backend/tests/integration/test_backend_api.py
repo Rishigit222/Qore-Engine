@@ -60,6 +60,9 @@ def test_routes_with_explicit_service_override(
         assert client.get("/api/v1/health/live").json() == health.json()
         assert client.get("/api/v1/health/ready").json()["status"] == "ready"
         assert set(client.get("/openapi.json").json()["paths"]) == {
+            "/api/v1/auth/login",
+            "/api/v1/auth/logout",
+            "/api/v1/auth/me",
             "/api/v1/compiler/parse",
             "/api/v1/compiler/validate",
             "/api/v1/compiler/clarify",
@@ -90,23 +93,23 @@ def test_production_disables_docs(backend_settings: BackendSettings) -> None:
         assert client.get("/health").status_code == 200
 
 
-def test_versioned_contract(backend_settings: BackendSettings) -> None:
+def test_versioned_contract(compiler_client: TestClient) -> None:
     from pathlib import Path
 
-    with TestClient(create_app(backend_settings)) as client:
-        schema = client.get("/openapi.json").json()
-        post = schema["paths"]["/api/v1/problems"]["post"]
-        for shape in (post["requestBody"], post["responses"]["201"]):
-            discriminator = shape["content"]["application/json"]["schema"]["discriminator"]
-            assert discriminator["propertyName"] == "schema_version"
-            assert set(discriminator["mapping"]) == {"1.0.0", "1.1.0"}
-        assert "placement" in schema["components"]["schemas"]["CloudCreate"]["required"]
-        body = json.loads(Path("examples/cloud-problem.json").read_text())
-        response = client.post("/api/v1/compiler/validate", json=body)
-        assert response.status_code == 200 and response.json()["placement"] == body["placement"]
+    client = compiler_client
+    schema = client.get("/openapi.json").json()
+    post = schema["paths"]["/api/v1/problems"]["post"]
+    for shape in (post["requestBody"], post["responses"]["201"]):
+        discriminator = shape["content"]["application/json"]["schema"]["discriminator"]
+        assert discriminator["propertyName"] == "schema_version"
+        assert set(discriminator["mapping"]) == {"1.0.0", "1.1.0"}
+    assert "placement" in schema["components"]["schemas"]["CloudCreate"]["required"]
+    body = json.loads(Path("examples/cloud-problem.json").read_text())
+    response = client.post("/api/v1/compiler/validate", json=body)
+    assert response.status_code == 200 and response.json()["placement"] == body["placement"]
 
 
-def test_production_missing_tenant(backend_settings: BackendSettings) -> None:
+def test_production_requires_session(backend_settings: BackendSettings) -> None:
     settings = BackendSettings.model_validate(
         {
             **backend_settings.model_dump(),
@@ -116,4 +119,24 @@ def test_production_missing_tenant(backend_settings: BackendSettings) -> None:
         }
     )
     with TestClient(create_app(settings)) as client:
-        assert client.get("/api/v1/problems").status_code == 503
+        assert client.get("/api/v1/problems").status_code == 401
+
+
+def test_security_contract(backend_settings: BackendSettings) -> None:
+    with TestClient(create_app(backend_settings)) as client:
+        schema = client.get("/openapi.json").json()
+        scheme = schema["components"]["securitySchemes"]["QXSession"]
+        assert scheme["in"] == "cookie" and scheme["name"] == "__Host-qx_session"
+        for path, methods in schema["paths"].items():
+            if not path.startswith(("/api/v1/auth", "/api/v1/compiler", "/api/v1/problems")):
+                continue
+            for method, operation in methods.items():
+                if not path.endswith("/login"):
+                    assert operation["security"] == [{"QXSession": []}]
+                    url = path.replace("{problem_id}", "00000000-0000-0000-0000-000000000000")
+                    assert client.request(method, url).status_code == 401
+                if method == "post":
+                    assert any(
+                        p["name"].lower() == "x-qx-csrf" and p["required"]
+                        for p in operation["parameters"]
+                    )

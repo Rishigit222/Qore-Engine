@@ -5,7 +5,8 @@ from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.orm import Session
 from starlette.responses import JSONResponse
 
-from app.core.dependencies import get_session, get_tenant_id
+from app.core.dependencies import get_session
+from app.core.security import ERRORS, csrf, get_tenant_id
 from app.repositories.problems import Problems
 from app.schemas.documents import CreateDocument, StoredDocument
 from app.schemas.features import Features, Placement
@@ -16,7 +17,7 @@ from qx.api.schemas import ErrorEnvelope
 router = APIRouter(
     prefix="/api/v1/problems",
     tags=["problems"],
-    responses={422: {"model": ErrorEnvelope}, 503: {"model": ErrorEnvelope}},
+    responses=ERRORS,
 )
 
 
@@ -34,7 +35,7 @@ async def missing(request: Request, exc: Exception) -> JSONResponse:
     return error_response(404, request_id_from(request))
 
 
-@router.post("", status_code=201)
+@router.post("", status_code=201, dependencies=[Depends(csrf)])
 def create(body: CreateDocument, problems: Injected) -> StoredDocument:
     return problems.create(body)
 
@@ -53,6 +54,10 @@ def page(
     return problems.page(limit, offset)
 
 
-@router.post("/{problem_id}/features", responses={404: {"model": ErrorEnvelope}})
+@router.post(
+    "/{problem_id}/features",
+    dependencies=[Depends(csrf)],
+    responses={404: {"model": ErrorEnvelope}},
+)
 def features(problem_id: UUID, problems: Injected, placement: Placement | None = None) -> Features:
     return problems.features(problem_id, placement)
