@@ -6,6 +6,7 @@ x-backend-env: &backend-env
   QX_TENANT_ID: ${QX_TENANT_ID-}
   QX_LOG_LEVEL: ${QX_LOG_LEVEL:-INFO}
   QX_DB_HOST: postgres
+  QX_REDIS_URL: redis://redis:6379/0
   QX_DB_PORT: "5432"
   QX_DB_NAME: ${QX_DB_NAME:?Set QX_DB_NAME}
   QX_DB_USER: ${QX_DB_USER:?Set QX_DB_USER}
@@ -16,6 +17,31 @@ x-backend-env: &backend-env
   QX_DB_POOL_TIMEOUT_SECONDS: ${QX_DB_POOL_TIMEOUT_SECONDS:-3}
 
 services:
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 2s
+      retries: 12
+
+  worker:
+    image: qx-backend:local
+    build: .
+    environment: *backend-env
+    command: ["qx-worker"]
+    restart: unless-stopped
+    healthcheck:
+      disable: true
+    depends_on:
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
   postgres:
     image: postgres:16
     environment:
@@ -52,10 +78,13 @@ services:
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
+      redis:
+        condition: service_healthy
       postgres:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
 
 volumes:
+  redis_data:
   postgres_data:

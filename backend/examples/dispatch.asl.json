@@ -1,0 +1,19 @@
+{
+  "Comment": "Standard workflow delivering only a QX ticket to a dedicated SQS queue",
+  "StartAt": "Enqueue",
+  "TimeoutSeconds": 60,
+  "States": {
+    "Enqueue": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::sqs:sendMessage",
+      "Parameters": {
+        "QueueUrl": "${QueueUrl}",
+        "MessageBody.$": "States.JsonToString($)"
+      },
+      "Retry": [
+        {"ErrorEquals": ["States.TaskFailed"], "IntervalSeconds": 2, "MaxAttempts": 2, "BackoffRate": 2}
+      ],
+      "End": true
+    }
+  }
+}

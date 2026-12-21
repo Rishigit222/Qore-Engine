@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from importlib.metadata import version
 from time import monotonic
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from app.compiler.confirmation import fingerprint
 from app.config import BackendSettings
@@ -99,7 +99,9 @@ class QuantumSolver(Solver):
             )
         return self.offer(problem, 0.0, "Local QAOA simulation with exact Max-Cut baseline")
 
-    def solve(self, problem: StoredDocument, *, options: Options | None = None) -> QuantumExecution:
+    def solve(
+        self, problem: StoredDocument, *, options: Options | None = None, job_id: UUID | None = None
+    ) -> QuantumExecution:
         if self.unavailable_reason():
             raise SolverUnavailable
         opts = options or Options(seed=(problem.metadata.seed or 0) % 2**32)
@@ -132,7 +134,7 @@ class QuantumSolver(Solver):
             details = details.model_copy(update={"angles": angles})
             remaining(deadline)
             if paid:
-                samples = hardware.sample(self.config, policy, details, deadline)
+                samples = hardware.sample(self.config, policy, details, deadline, job_id)
             elif self.mode == "mock":
                 samples = braket.mock_samples(q, angles, opts)
             else:

@@ -1,6 +1,6 @@
 # Phase 6 classical placement
 
-The authenticated, synchronous API returns a proposed assignment only.
+The authenticated API queues a [job](jobs.md) for a proposed assignment.
 It never contacts cloud providers or changes infrastructure. From backend,
 run `uv sync --locked` and `uv run alembic upgrade head` with the application
 database configured. Migration 0007_executions stores each result under
@@ -43,16 +43,17 @@ execute its confirmed snapshot. Pass the saved UUID and the selected solver:
 curl -b "$COOKIE_JAR" -H "X-QX-CSRF: $CSRF" -H 'Content-Type: application/json' \
   -d "{\"problem_id\":\"$PROBLEM_ID\",\"solver_id\":\"ortools-cp-sat\"}" \
   "$BASE_URL/api/v1/compute/classical"
+# Set JOB_ID from the HTTP 202 response. Poll until terminal.
+curl -b "$COOKIE_JAR" "$BASE_URL/api/v1/jobs/$JOB_ID"
+# Set EXECUTION_ID from the job when available.
 curl -b "$COOKIE_JAR" "$BASE_URL/api/v1/executions/$EXECUTION_ID"
 ```
 
-Use execution_id from the POST response as EXECUTION_ID. Repeated POSTs
-create separate runs. The API does not accept budget, placement or policy
+Use the same Idempotency-Key header on retries to prevent duplicate jobs. The API does not accept budget, placement or policy
 overrides. The default ortools-cp-sat runs OR-Tools CP-SAT on a single
 local CPU worker. exact-enumeration searches at most 100000 combinations
 (resource count raised to workload count). Select it explicitly for small
-cases. Both minimize the same total assignment cost. Two simultaneous
-executions are allowed per backend process. Local adapters have no paid
+cases. Both minimize the same total assignment cost. Each worker processes one job at a time. Local adapters have no paid
 API calls. Compute budget is separate from the assignment objective and
 does not cap placement cost. For that, add a linear cost constraint.
 
@@ -85,8 +86,7 @@ proof of optimality or infeasibility. A failed check suppresses the candidate.
 
 Missing login returns 401. Invalid CSRF returns 403 or 422 for a missing
 header. Unknown or inaccessible records return 404. Missing confirmation
-returns 409. Invalid or unsupported models return 422. Busy workers or
-unavailable dependencies return 503.
+returns 409. Invalid or unsupported models return 422. Unavailable dependencies return 503. Worker failures appear on the job.
 
 The feasible fixture has minimum cost 4 (api and cache on host-east, db on
 host-west). The [infeasible fixture](../backend/examples/classical-infeasible.json)

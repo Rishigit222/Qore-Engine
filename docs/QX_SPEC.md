@@ -72,12 +72,15 @@ POST /api/v1/router/decide. Start with labeled compatibility and budget
   Report alternatives, rationale, uncertainty and quantum suitability.
   Version retraining and compare against fixed rules on held-out data.
 
-## Separate approval required
+## [Phase 9 execution orchestrator](jobs.md)
 
-- 9. POST and GET /api/v1/jobs, GET /api/v1/jobs/{id}, POST /api/v1/jobs/{id}/cancel.
+POST and GET /api/v1/jobs, GET /api/v1/jobs/{id}, POST /api/v1/jobs/{id}/cancel.
   Redis workers, SQS and Step Functions adapters. Use QUEUED, RUNNING,
   COMPLETED, FAILED, CANCELLED and TIMEOUT. Return 202 with job IDs for
   compute requests. Enforce budgets, idempotency and safe retries.
+
+## Separate approval required
+
 - 10. POST /api/v1/evaluations. Independently check constraints and objectives
   including misleading submissions. Distinguish feasible, best found and proven optimal.
 - 11. GET /api/v1/experiments, /api/v1/experiments/{id}, /api/v1/analytics/routing

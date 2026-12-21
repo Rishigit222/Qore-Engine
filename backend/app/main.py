@@ -8,13 +8,14 @@ from fastapi import FastAPI
 from sqlalchemy.exc import OperationalError, TimeoutError
 from starlette.concurrency import run_in_threadpool
 
-from app.api import auth, classical, compiler, problems, quantum, routing, solvers
+from app.api import auth, classical, compiler, jobs, problems, quantum, routing, solvers
 from app.api.routes import router
 from app.compiler.providers import BedrockProvider, MockProvider
 from app.config import BackendSettings, load_settings
 from app.core.dependencies import Dependencies
 from app.core.errors import service_not_ready_handler
 from app.core.http import configure_http_boundary, log_lifecycle
+from app.core.queues import make_queue
 from app.database.connection import Database
 from app.repositories.auth import Accounts
 from app.repositories.health import PostgresHealthRepository
@@ -67,6 +68,8 @@ def create_app(
         responses={500: {"model": ErrorEnvelope, "description": "Internal server error"}},
     )
     app.state.dependencies = Dependencies(
+        queue=make_queue(config),
+        tenant_pin=config.tenant_id,
         solvers=registry
         if registry is not None
         else SolverRegistry(
@@ -81,6 +84,7 @@ def create_app(
     app.include_router(auth.router)
     app.include_router(solvers.router)
     app.include_router(classical.router)
+    app.include_router(jobs.router)
     app.include_router(quantum.router)
     app.include_router(routing.router)
     app.add_exception_handler(MissingProblem, problems.missing)

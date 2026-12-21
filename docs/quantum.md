@@ -3,8 +3,7 @@
 ## Local run
 
 Sync the locked backend environment and apply migrations through
-0007_executions. Quantum runs reuse the existing JSONB execution record
-and its tenant and account keys. No new migration is required.
+0009_jobs. Start a [worker](jobs.md) alongside the API.
 
 1. [Sign in](auth.md). GET /api/v1/quantum/devices reports locally configured
    availability and backend mode. It never polls AWS or promises live capacity.
@@ -25,7 +24,8 @@ and its tenant and account keys. No new migration is required.
 }
 ```
 
-4. Read the saved result with GET /api/v1/executions/{id} using execution_id.
+4. Poll the HTTP 202 Location URL for job status and execution_id. Paid jobs
+   require an Idempotency-Key header on submission. Read the saved result with GET /api/v1/executions/{id} using execution_id.
    Check result.status and verified before using an assignment. The quantum
    field records the mode, QUBO, settings, baseline, sampled gap, angles and
    provider metadata when available. Elapsed time includes the baseline and
@@ -51,11 +51,11 @@ enumeration with one vertex pinned. The triangle's exact optimum is 5.
 A verified sample within max_relative_gap returns FEASIBLE, even on a tie
 with the optimum. The default tolerance is zero. A miss returns UNKNOWN
 without an assignment. Invalid results and deadline expiry return ERROR
-and TIMEOUT respectively. Execution is synchronous with two slots per
-process and a cooperative deadline of min(policy.time_limit_seconds, 60).
+and TIMEOUT respectively. Each worker processes one queued job at a time
+with a cooperative deadline of min(policy.time_limit_seconds, 60).
 A running library call may finish after the deadline. Missing confirmation
 returns 409, denied permissions or spending limits 403, unsupported inputs
-422 and disabled or saturated backends 503.
+422 and disabled or unavailable backends 503.
 
 ## Device settings and spending
 

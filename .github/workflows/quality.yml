@@ -51,7 +51,12 @@ jobs:
           dsn="postgresql+psycopg://$username:$password@$address/qx_test"
           echo "::add-mask::$dsn"
           echo "TEST_DATABASE_URL=$dsn" >> "$GITHUB_ENV"
-      - name: Unit and real PostgreSQL integration tests
+      - name: Start disposable Redis
+        run: |
+          docker run -d --name qx-ci-redis -p 127.0.0.1::6379 redis:7-alpine
+          address="$(docker port qx-ci-redis 6379/tcp)"
+          echo "TEST_REDIS_URL=redis://$address/15" >> "$GITHUB_ENV"
+      - name: Unit and real PostgreSQL and Redis integration tests
         run: uv run --locked pytest --cov=app --cov=qx --cov-report=term-missing
       - name: Build distribution
         run: uv build
@@ -59,7 +64,7 @@ jobs:
         run: uv run --locked qx-config
       - name: Clean disposable PostgreSQL
         if: always()
-        run: docker rm -f qx-ci-db || true
+        run: docker rm -f qx-ci-db qx-ci-redis || true
 
   container:
     runs-on: ubuntu-latest

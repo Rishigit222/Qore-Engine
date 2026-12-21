@@ -25,6 +25,12 @@ class BackendSettings(Settings):
             return None
         return UUID(value) if isinstance(value, str) else value
 
+    queue_backend: Literal["redis", "sqs", "step_functions", "mock"] = "redis"
+    redis_url: SecretStr = SecretStr("redis://127.0.0.1:6379/0")
+    queue_region: Nonblank | None = None
+    sqs_url: Nonblank | None = None
+    state_machine_arn: Nonblank | None = None
+
     quantum_enabled: bool = True
     braket_enabled: bool = False
     braket_device_arn: str = Field(
@@ -58,6 +64,14 @@ class BackendSettings(Settings):
 
     @model_validator(mode="after")
     def require_verified_tls(self) -> Self:
+        if self.queue_backend == "mock" and self.environment not in {"local", "test"}:
+            raise ValueError("Mock queue is local only")
+        if self.queue_backend in {"sqs", "step_functions"} and not (
+            self.queue_region and self.sqs_url
+        ):
+            raise ValueError("SQS URL and region required")
+        if self.queue_backend == "step_functions" and not self.state_machine_arn:
+            raise ValueError("State machine ARN required")
         if self.braket_enabled and not (
             self.braket_device_arn
             and self.braket_bucket.strip()

@@ -21,7 +21,9 @@ class CapacityExceeded(Exception):
     """No local execution slots remain."""
 
 
-def compute(repo: Executions, registry: SolverRegistry, request: ComputeRequest) -> Execution:
+def compute(
+    repo: Executions, registry: SolverRegistry, request: ComputeRequest, *, persist: bool = True
+) -> Execution:
     with repo.db.session() as session:
         problems = ProblemService(Problems(session, repo.tenant_id))
         snapshot = require_confirmed(problems, repo.user_id, request.problem_id)
@@ -63,5 +65,6 @@ def compute(repo: Executions, registry: SolverRegistry, request: ComputeRequest)
         verified=verified,
         result=result,
     )
-    repo.save(value)
+    if persist:
+        repo.save(value)
     return value

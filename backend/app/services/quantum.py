@@ -1,4 +1,5 @@
 from threading import BoundedSemaphore
+from uuid import UUID
 
 from app.compiler.confirmation import require_confirmed
 from app.repositories.executions import Executions
@@ -12,7 +13,12 @@ _slots = BoundedSemaphore(2)
 
 
 def compute(
-    repo: Executions, registry: SolverRegistry, request: QuantumRequest
+    repo: Executions,
+    registry: SolverRegistry,
+    request: QuantumRequest,
+    *,
+    persist: bool = True,
+    job_id: UUID | None = None,
 ) -> QuantumExecution:
     with repo.db.session() as session:
         service = ProblemService(Problems(session, repo.tenant_id))
@@ -24,8 +30,9 @@ def compute(
         opts = request.options
         if "seed" not in opts.model_fields_set and snapshot.metadata.seed is not None:
             opts = opts.model_copy(update={"seed": snapshot.metadata.seed % 2**32})
-        value = solver.solve(snapshot, options=opts)
+        value = solver.solve(snapshot, options=opts, job_id=job_id)
     finally:
         _slots.release()
-    repo.save(value)
+    if persist:
+        repo.save(value)
     return value

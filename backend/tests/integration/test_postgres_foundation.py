@@ -56,7 +56,12 @@ def postgres_settings() -> BackendSettings:
             "Use a disposable loopback PostgreSQL database with a _test suffix and credentials.",
             pytrace=False,
         )
+    redis_url = os.environ.get("TEST_REDIS_URL")
+    if redis_url and not re.fullmatch(r"redis://127[.]0[.]0[.]1:[0-9]+/15", redis_url):
+        pytest.fail("Use a disposable loopback Redis instance on database 15")
     return BackendSettings(
+        queue_backend="redis" if redis_url else "mock",
+        redis_url=SecretStr(redis_url or "redis://127.0.0.1:6379/15"),
         environment="test",
         db_host=url.host,
         db_port=url.port or 5432,
@@ -122,7 +127,7 @@ def test_alembic_baseline_and_reversible_migration(
         assert tuple(row) == (UUID(int=0), UUID(int=0), json.loads(doc), {})
     command.check(config)
     with database.engine.connect() as connection:
-        assert MigrationContext.configure(connection).get_current_revision() == "0008_routing"
+        assert MigrationContext.configure(connection).get_current_revision() == "0009_jobs"
         assert sorted(inspect(connection).get_table_names()) == [
             "alembic_version",
             "qx_accounts",
@@ -130,6 +135,7 @@ def test_alembic_baseline_and_reversible_migration(
             "qx_confirmations",
             "qx_executions",
             "qx_features",
+            "qx_jobs",
             "qx_problems",
             "qx_router_models",
             "qx_sessions",
@@ -139,7 +145,7 @@ def test_alembic_baseline_and_reversible_migration(
         assert MigrationContext.configure(connection).get_current_revision() is None
     command.upgrade(config, "head")
     with database.engine.connect() as connection:
-        assert MigrationContext.configure(connection).get_current_revision() == "0008_routing"
+        assert MigrationContext.configure(connection).get_current_revision() == "0009_jobs"
 
 
 def test_real_connection_and_session(database: Database) -> None:
@@ -347,7 +353,7 @@ def test_tenant_isolation(
         command.downgrade(config, "0003_features")
     assert exc.value.code == 1
     with database.engine.connect() as conn:
-        assert MigrationContext.configure(conn).get_current_revision() == "0008_routing"
+        assert MigrationContext.configure(conn).get_current_revision() == "0009_jobs"
 
 
 AUTH = "/api/v1/auth"
@@ -566,6 +572,22 @@ def test_review_gate(
         require_confirmed(ProblemService(Problems(db, tenant)), user, pid)
 
 
+def complete(
+    app: FastAPI, client: TestClient, response: httpx2.Response, status: str = "COMPLETED"
+) -> httpx2.Response:
+    from app.worker import once
+
+    assert response.status_code == 202
+    ticket = response.json()
+    assert ticket["status"] == "QUEUED" and ticket["execution_id"] is None
+    assert once(app.state.dependencies)
+    job = client.get(response.headers["location"]).json()
+    assert job["status"] == status and job["attempts"] == 1
+    execution = client.get("/api/v1/executions/" + job["execution_id"])
+    assert execution.status_code == 200
+    return execution
+
+
 def test_classical_api(
     postgres_settings: BackendSettings, database: Database, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -597,8 +619,7 @@ def test_classical_api(
         assert client.post(compute, json={**body, "budget": 999}).status_code == 422
         for solver in ("ortools-cp-sat", "exact-enumeration"):
             response = client.post(compute, json={**body, "solver_id": solver})
-            assert response.status_code == 200
-            record = response.json()
+            record = complete(app, client, response).json()
             assert record["solver_id"] == solver and record["solver_version"]
             assert record["problem_digest"] == receipt["digest"]
             assert record["backend_id"] == "local.cpu" and record["elapsed_seconds"] >= 0
@@ -606,7 +627,7 @@ def test_classical_api(
             assert record["result"]["objective"] == 4
             path = "/api/v1/executions/" + record["execution_id"]
             assert client.get(path).json() == record
-        for filename, expected in (("cloud-problem", 422), ("classical-infeasible", 200)):
+        for filename, expected in (("cloud-problem", 422), ("classical-infeasible", 202)):
             other = json.loads(Path(f"examples/{filename}.json").read_text())
             key = client.post("/api/v1/problems", json=other).json()["problem_id"]
             assert (
@@ -617,21 +638,27 @@ def test_classical_api(
             )
             response = client.post(compute, json={"problem_id": key})
             assert response.status_code == expected
-            if expected == 200:
+            if expected == 202:
+                response = complete(app, client, response)
                 assert response.json()["result"]["status"] == "INFEASIBLE"
                 assert not response.json()["verified"]
         from app.services.classical import _slots
 
         with _slots, _slots:
-            assert client.post(compute, json=body).status_code == 503
+            from app.worker import once
+
+            busy = client.post(compute, json=body)
+            assert busy.status_code == 202 and once(app.state.dependencies)
+            state = client.get(busy.headers["location"]).json()
+            assert state["status"] == "FAILED" and state["attempts"] == 3
         monkeypatch.setattr(
             CpSat, "solve", Mock(return_value=Outcome(status="OPTIMAL", assignment={}, objective=0))
         )
-        rejected = client.post(compute, json=body).json()
+        rejected = complete(app, client, client.post(compute, json=body), "FAILED").json()
         assert not rejected["verified"] and rejected["result"]["status"] == "ERROR"
         assert rejected["result"]["assignment"] is None
         monkeypatch.setattr(CpSat, "solve", Mock(side_effect=RuntimeError("private")))
-        failure = client.post(compute, json=body)
+        failure = complete(app, client, client.post(compute, json=body), "FAILED")
         assert failure.json()["result"]["status"] == "ERROR" and "private" not in failure.text
     with signed_in(create_app(postgres_settings), owner) as client:
         assert client.get(path).json() == record
@@ -677,8 +704,7 @@ def test_quantum_api(
         assert client.post(compute, json={**body, "options": {"qubits": 4}}).status_code == 422
         for solver, mode in (("pennylane-qaoa", "simulator"), ("braket-mock", "mock")):
             response = client.post(compute, json={**body, "solver_id": solver})
-            assert response.status_code == 200
-            record = response.json()
+            record = complete(app, client, response).json()
             assert record["problem_digest"] == receipt["digest"]
             assert record["quantum"]["mode"] == mode
             assert record["quantum"]["baseline"]["optimum"] == 5
@@ -798,3 +824,173 @@ def test_router_and_benchmarks(
             me = client.get(AUTH + "/me").json()
             other = Evidence(Executions(database, UUID(me["tenant_id"]), UUID(me["user_id"])))
             assert other.latest() is None and other.observations() == []
+
+
+def test_jobs_api(
+    postgres_settings: BackendSettings, database: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from datetime import timedelta
+    from unittest.mock import Mock
+    from uuid import uuid4
+
+    from app.repositories import jobs
+    from app.repositories.executions import Executions
+    from app.schemas.jobs import Ticket
+    from app.services.jobs import process
+    from app.worker import once
+
+    for name, value in settings_environment(postgres_settings).items():
+        monkeypatch.setenv(name, value)
+    command.upgrade(Config("alembic.ini"), "head")
+    tenant = uuid4()
+    owner = make_account(database, tenant)
+    peer = make_account(database, tenant, "peer")
+    outsider = make_account(database, uuid4())
+    app = create_app(postgres_settings)
+    deps = app.state.dependencies
+    path = "/api/v1/jobs"
+    with signed_in(app, owner) as client:
+        user = UUID(client.get(AUTH + "/me").json()["user_id"])
+        repo = jobs.Jobs(Executions(database, tenant, user))
+        doc = json.loads(Path("examples/classical-feasible.json").read_text())
+        pid = client.post("/api/v1/problems", json=doc).json()["problem_id"]
+        review = {"problem_id": pid, "reviewed_problem": doc, "confirmed": True}
+        assert client.post("/api/v1/compiler/confirm", json=review).status_code == 200
+        body = {"problem_id": pid, "solver_id": "ortools-cp-sat"}
+        header = {"Idempotency-Key": "same-key"}
+        assert client.post(path, json={**body, "tenant_id": str(tenant)}).status_code == 422
+        assert (
+            client.post(path, json=body, headers={"Idempotency-Key": "bad key"}).status_code == 422
+        )
+        with monkeypatch.context() as patch:
+            patch.setattr(deps.queue, "publish", Mock(side_effect=ConnectionError("secret")))
+            failure = client.post(path, json=body, headers=header)
+            assert failure.status_code == 503 and "secret" not in failure.text
+        response = client.post(path, json=body, headers=header)
+        location = response.headers["location"]
+        assert response.status_code == 202
+        assert (
+            client.post("/api/v1/compute/classical", json=body, headers=header).json()
+            == response.json()
+        )
+        assert (
+            client.post(
+                path, json={**body, "solver_id": "exact-enumeration"}, headers=header
+            ).status_code
+            == 409
+        )
+        assert client.get(path).json() == [response.json()]
+        assert client.post(location + "/cancel", headers={"X-QX-CSRF": "bad"}).status_code == 403
+        assert client.post(location + "/cancel").json()["status"] == "CANCELLED"
+        assert client.post(location + "/cancel").json()["status"] == "CANCELLED"
+        assert once(deps) and not once(deps)
+        assert client.get(location).json()["execution_id"] is None
+        running = client.post(path, json=body)
+        job_id = UUID(running.json()["job_id"])
+        from concurrent.futures import ThreadPoolExecutor
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            claims = list(pool.map(repo.claim, [job_id, job_id]))
+        assert sum(claim is not None for claim in claims) == 1
+        assert client.get(running.headers["location"]).json()["status"] == "RUNNING"
+        assert client.post(running.headers["location"] + "/cancel").json()["status"] == "CANCELLED"
+        repo.finish(job_id, None)
+        assert repo.get(job_id).status == "CANCELLED" and once(deps)
+        stale = client.post(path, json=body)
+        stale_id = UUID(stale.json()["job_id"])
+        assert repo.claim(stale_id)
+        queued = client.post(path, json=body)
+        with monkeypatch.context() as patch:
+            later = jobs.now() + timedelta(hours=2)
+            patch.setattr(jobs, "now", lambda: later)
+            assert client.get(stale.headers["location"]).json()["status"] == "TIMEOUT"
+            assert client.get(queued.headers["location"]).json()["status"] == "TIMEOUT"
+        assert once(deps) and once(deps)
+        done = client.post(path, json=body)
+        complete(app, client, done)
+        ticket = Ticket(tenant_id=tenant, user_id=user, job_id=UUID(done.json()["job_id"]))
+        process(deps, ticket)
+        assert repo.get(ticket.job_id).attempts == 1
+        assert client.post(done.headers["location"] + "/cancel").status_code == 409
+        assert len(client.get(path + "?limit=1&offset=1").json()) == 1
+    for other in (peer, outsider):
+        with signed_in(app, other) as client:
+            assert client.get(path).json() == []
+            assert client.get(location).status_code == 404
+            assert client.post(location + "/cancel").status_code == 404
+
+
+def test_paid_job_lost_response(
+    postgres_settings: BackendSettings, database: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from unittest.mock import Mock
+    from uuid import uuid4
+
+    from app.quantum import braket
+    from app.schemas.jobs import Ticket
+    from app.services.jobs import process
+    from app.worker import once
+
+    for name, value in settings_environment(postgres_settings).items():
+        monkeypatch.setenv(name, value)
+    command.upgrade(Config("alembic.ini"), "head")
+    tenant = uuid4()
+    owner = make_account(database, tenant)
+    config = BackendSettings.model_validate(
+        {
+            **postgres_settings.model_dump(),
+            "braket_enabled": True,
+            "braket_device_arn": "arn:aws:braket:us-west-2::device/qpu/example/test",
+            "braket_bucket": "example",
+            "braket_task_microusd": 100000,
+            "braket_shot_microusd": 1000,
+            "braket_cap_microusd": 102000,
+        }
+    )
+    app = create_app(config)
+    api = Mock()
+    api.get_device.return_value = {"deviceType": "QPU", "deviceStatus": "ONLINE"}
+    monkeypatch.setattr(braket, "client", Mock(return_value=api))
+    with signed_in(app, owner) as client:
+        doc = json.loads(Path("examples/max-cut.json").read_text())
+        doc["policy"].update(allow_qpu=True, budget=1)
+        pid = client.post("/api/v1/problems", json=doc).json()["problem_id"]
+        assert (
+            client.post(
+                "/api/v1/compiler/confirm",
+                json={"problem_id": pid, "reviewed_problem": doc, "confirmed": True},
+            ).status_code
+            == 200
+        )
+        path = "/api/v1/jobs"
+        options = {"allow_paid": True, "max_cost_usd": 0.102, "shots": 2, "evaluations": 1}
+        body = {"problem_id": pid, "solver_id": "braket", "options": options}
+        header = {"Idempotency-Key": "paid-request"}
+        assert client.post(path, json=body).status_code == 422
+        assert (
+            client.post(
+                path, json={**body, "options": {**options, "shots": 3}}, headers=header
+            ).status_code
+            == 403
+        )
+        accepted = client.post(path, json=body, headers=header)
+        assert accepted.status_code == 202
+        api.get_device.assert_not_called()
+        job_id = accepted.json()["job_id"]
+
+        cancellation = []
+
+        def lose_response(**kwargs: object) -> None:
+            cancellation.append(client.post(accepted.headers["location"] + "/cancel").status_code)
+            raise ConnectionError("provider response lost")
+
+        api.create_quantum_task.side_effect = lose_response
+        assert once(app.state.dependencies)
+        replay = client.post("/api/v1/compute/quantum", json=body, headers=header).json()
+        assert replay["status"] == "FAILED" and replay["job_id"] == job_id
+        uid = UUID(client.get(AUTH + "/me").json()["user_id"])
+        process(app.state.dependencies, Ticket(job_id=UUID(job_id), tenant_id=tenant, user_id=uid))
+        assert cancellation == [409]
+        api.create_quantum_task.assert_called_once()
+        assert api.create_quantum_task.call_args.kwargs["clientToken"] == job_id
+        assert not once(app.state.dependencies)

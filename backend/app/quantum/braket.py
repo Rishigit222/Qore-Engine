@@ -5,7 +5,7 @@ from decimal import Decimal
 from importlib import import_module
 from time import sleep
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from app.config import BackendSettings
 from app.quantum.circuit import gates
@@ -61,7 +61,12 @@ class Hardware:
     task_arn: str | None = None
 
     def sample(
-        self, config: BackendSettings, policy: ComputePolicy, details: Details, deadline: float
+        self,
+        config: BackendSettings,
+        policy: ComputePolicy,
+        details: Details,
+        deadline: float,
+        job_id: UUID | None = None,
     ) -> list[str]:
         opts = details.options
         quote(config, policy, opts)
@@ -75,7 +80,7 @@ class Hardware:
         device = api.get_device(deviceArn=arn)
         if device["deviceType"] != "QPU" or device["deviceStatus"] != "ONLINE":
             raise RuntimeError
-        token = str(uuid4())
+        token = str(job_id or uuid4())
         remaining(deadline)
         self.task_arn = api.create_quantum_task(
             deviceArn=arn,

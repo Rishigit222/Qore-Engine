@@ -3,10 +3,12 @@
 from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import cast
+from uuid import UUID
 
 from fastapi import Request
 from sqlalchemy.orm import Session
 
+from app.core.queues import Queue
 from app.database.connection import Database
 from app.services.auth import Auth
 from app.services.system import SystemService
@@ -16,6 +18,8 @@ from app.solvers.registry import SolverRegistry
 @dataclass(frozen=True, slots=True)
 class Dependencies:
     auth: Auth
+    queue: Queue
+    tenant_pin: UUID | None
     solvers: SolverRegistry
     database: Database
     system: SystemService

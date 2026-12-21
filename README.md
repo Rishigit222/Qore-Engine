@@ -1,4 +1,4 @@
-# Project QX v0.13.0 — Adaptive computational router
+# Project QX v0.14.0 — Execution orchestrator
 
 See the [specification](docs/QX_SPEC.md), [QX-IR and migration guide](docs/qx-ir.md),
 [compiler](docs/compiler.md) and [feature extraction](docs/features.md).
@@ -6,7 +6,8 @@ Authenticated GET /api/v1/solvers exposes the [solver registry](docs/solvers.md)
 See [classical execution](docs/classical.md) for CP-SAT and exact enumeration.
 See [quantum execution](docs/quantum.md) for Max-Cut, device discovery and paid-run controls.
 See [routing](docs/routing.md) for solver recommendations and offline benchmarks.
-Apply 0008_routing and follow the [authentication guide](docs/auth.md) to provision
+Compute requests now return HTTP 202. See [jobs and workers](docs/jobs.md) for polling and retries.
+Apply 0009_jobs and follow the [authentication guide](docs/auth.md) to provision
 accounts. Problem, compiler and solver routes require authenticated sessions.
 Explicit confirmation is required before each distinct problem can be solved.
 
