@@ -69,6 +69,8 @@ def test_routes_with_explicit_service_override(
             "/api/v1/compiler/clarify",
             "/api/v1/problems",
             "/api/v1/solvers",
+            "/api/v1/compute/classical",
+            "/api/v1/executions/{id}",
             "/api/v1/problems/{problem_id}",
             "/api/v1/problems/{problem_id}/features",
             "/health",
@@ -131,7 +133,14 @@ def test_security_contract(backend_settings: BackendSettings) -> None:
         assert scheme["in"] == "cookie" and scheme["name"] == "__Host-qx_session"
         for path, methods in schema["paths"].items():
             if not path.startswith(
-                ("/api/v1/auth", "/api/v1/compiler", "/api/v1/problems", "/api/v1/solvers")
+                (
+                    "/api/v1/auth",
+                    "/api/v1/compiler",
+                    "/api/v1/problems",
+                    "/api/v1/solvers",
+                    "/api/v1/compute",
+                    "/api/v1/executions",
+                )
             ):
                 continue
             for method, operation in methods.items():

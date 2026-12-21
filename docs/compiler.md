@@ -107,8 +107,8 @@ does not confirm anything. Missing or nonliteral approval returns 422, a
 different reviewed document returns 409, and unknown or out-of-tenant IDs
 return 404. The session determines tenant and account. Every POST requires CSRF.
 
-Future execution must use the document returned by
+[Classical execution](classical.md) uses the document returned by
 `app.compiler.confirmation.require_confirmed` for the authenticated account.
 The guard rejects a missing or mismatched receipt. Approval never transfers
 between users or covers a different policy or inventory. A separate feature
-snapshot cannot override the approved document. No solver or job is started.
+snapshot cannot override the approved document. Confirmation alone starts no solver or job.

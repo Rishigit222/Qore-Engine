@@ -1,0 +1,130 @@
+{
+  "schema_version": "1.1.0",
+  "problem": {
+    "kind": "optimization"
+  },
+  "metadata": {
+    "title": "Synthetic feasible placement",
+    "description": "Synthetic assignment prices in USD per planning period."
+  },
+  "policy": {
+    "time_limit_seconds": 3,
+    "budget": 0,
+    "currency": "USD"
+  },
+  "variables": [
+    {
+      "name": "x_0_0",
+      "type": "binary",
+      "lower": 0,
+      "upper": 1
+    },
+    {
+      "name": "x_0_1",
+      "type": "binary",
+      "lower": 0,
+      "upper": 1
+    },
+    {
+      "name": "x_1_0",
+      "type": "binary",
+      "lower": 0,
+      "upper": 1
+    },
+    {
+      "name": "x_1_1",
+      "type": "binary",
+      "lower": 0,
+      "upper": 1
+    },
+    {
+      "name": "x_2_0",
+      "type": "binary",
+      "lower": 0,
+      "upper": 1
+    },
+    {
+      "name": "x_2_1",
+      "type": "binary",
+      "lower": 0,
+      "upper": 1
+    }
+  ],
+  "objective": {
+    "direction": "minimize",
+    "coefficients": {
+      "x_0_0": 2,
+      "x_0_1": 5,
+      "x_1_0": 3,
+      "x_1_1": 1,
+      "x_2_0": 1,
+      "x_2_1": 4
+    }
+  },
+  "constraints": [
+    {
+      "name": "pin_api",
+      "coefficients": {
+        "x_0_0": 1
+      },
+      "operator": "==",
+      "rhs": 1
+    }
+  ],
+  "placement": {
+    "workloads": [
+      {
+        "name": "api",
+        "cpu_millicores": 500,
+        "memory_mib": 512,
+        "allowed_regions": [
+          "east",
+          "west"
+        ]
+      },
+      {
+        "name": "db",
+        "cpu_millicores": 500,
+        "memory_mib": 512,
+        "allowed_regions": [
+          "east",
+          "west"
+        ]
+      },
+      {
+        "name": "cache",
+        "cpu_millicores": 500,
+        "memory_mib": 512,
+        "allowed_regions": [
+          "east"
+        ]
+      }
+    ],
+    "resources": [
+      {
+        "name": "host-east",
+        "cpu_millicores": 1000,
+        "memory_mib": 1024,
+        "region": "east"
+      },
+      {
+        "name": "host-west",
+        "cpu_millicores": 1000,
+        "memory_mib": 1024,
+        "region": "west"
+      }
+    ],
+    "affinities": [
+      {
+        "kind": "affinity",
+        "left": "api",
+        "right": "cache"
+      },
+      {
+        "kind": "anti_affinity",
+        "left": "api",
+        "right": "db"
+      }
+    ]
+  }
+}

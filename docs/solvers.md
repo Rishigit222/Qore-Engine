@@ -11,21 +11,10 @@ session store and returns 503 if that store is unavailable.
 curl -b "$COOKIE_JAR" "$BASE_URL/api/v1/solvers"
 ```
 
-The default HTTP 200 response in v0.10.0 is ordered by solver ID:
-
-```json
-[
-  {"id":"braket","available":false,"reason":"not_implemented"},
-  {"id":"ortools-cp-sat","available":false,"reason":"not_implemented"},
-  {"id":"pennylane-qaoa","available":false,"reason":"not_implemented"}
-]
-```
-
-These are reserved identifiers. Braket denotes a future backend integration.
-No implementation, deployment, QPU access or price is implied. There is no
-second classical ID until a specific method is identified. The catalog is
-common to authenticated users, contains no user data and requires no new
-table or migration. Deploy over the existing 0006_confirmations schema.
+The v0.11.0 application registers ortools-cp-sat and exact-enumeration
+on local.cpu. Both support the [classical assignment format](classical.md).
+braket and pennylane-qaoa remain unavailable. Responses are ordered by ID.
+The registry is app-scoped and holds no user data.
 
 ## Frontend contract
 
@@ -70,7 +59,7 @@ entry. No route edits are required. Test new adapters separately for local
 availability, limits, supported inputs and independent verification.
 
 resolve(id) rechecks availability and raises SolverUnavailable for absent or
-unusable IDs. Resolution is neither permission nor selection. Future compute
+unusable IDs. Resolution is neither permission nor selection. All compute
 paths must first load the current user's confirmed document via
 require_confirmed, enforce compatibility, budgets and explicit permissions,
-and verify outputs independently. No compute endpoint is added in Phase 5.
+and verify outputs independently. See [Phase 6](classical.md) for the synchronous endpoints.

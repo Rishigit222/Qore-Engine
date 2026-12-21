@@ -122,11 +122,12 @@ def test_alembic_baseline_and_reversible_migration(
         assert tuple(row) == (UUID(int=0), UUID(int=0), json.loads(doc), {})
     command.check(config)
     with database.engine.connect() as connection:
-        assert MigrationContext.configure(connection).get_current_revision() == "0006_confirmations"
+        assert MigrationContext.configure(connection).get_current_revision() == "0007_executions"
         assert sorted(inspect(connection).get_table_names()) == [
             "alembic_version",
             "qx_accounts",
             "qx_confirmations",
+            "qx_executions",
             "qx_features",
             "qx_problems",
             "qx_sessions",
@@ -136,7 +137,7 @@ def test_alembic_baseline_and_reversible_migration(
         assert MigrationContext.configure(connection).get_current_revision() is None
     command.upgrade(config, "head")
     with database.engine.connect() as connection:
-        assert MigrationContext.configure(connection).get_current_revision() == "0006_confirmations"
+        assert MigrationContext.configure(connection).get_current_revision() == "0007_executions"
 
 
 def test_real_connection_and_session(database: Database) -> None:
@@ -344,7 +345,7 @@ def test_tenant_isolation(
         command.downgrade(config, "0003_features")
     assert exc.value.code == 1
     with database.engine.connect() as conn:
-        assert MigrationContext.configure(conn).get_current_revision() == "0006_confirmations"
+        assert MigrationContext.configure(conn).get_current_revision() == "0007_executions"
 
 
 AUTH = "/api/v1/auth"
@@ -419,8 +420,13 @@ def test_sessions(
         discovery = client.get("/api/v1/solvers")
         assert discovery.status_code == 200
         assert "no-store" in discovery.headers["cache-control"]
-        assert [r["id"] for r in discovery.json()] == ["braket", "ortools-cp-sat", "pennylane-qaoa"]
-        assert all(row["available"] is False for row in discovery.json())
+        assert [r["id"] for r in discovery.json()] == [
+            "braket",
+            "exact-enumeration",
+            "ortools-cp-sat",
+            "pennylane-qaoa",
+        ]
+        assert [row["available"] for row in discovery.json()] == [False, True, True, False]
         assert "no-store" in client.get(AUTH + "/me").headers["cache-control"]
         assert client.post(AUTH + "/logout").status_code == 422
         assert client.post(AUTH + "/logout", headers=LOGIN_HEADER).status_code == 403
@@ -555,3 +561,80 @@ def test_review_gate(
         )
     with database.session() as db, pytest.raises(ConfirmationRequired):
         require_confirmed(ProblemService(Problems(db, tenant)), user, pid)
+
+
+def test_classical_api(
+    postgres_settings: BackendSettings, database: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from unittest.mock import Mock
+    from uuid import uuid4
+
+    from app.schemas.executions import Outcome
+    from app.solvers.classical import CpSat
+
+    for key, value in settings_environment(postgres_settings).items():
+        monkeypatch.setenv(key, value)
+    command.upgrade(Config("alembic.ini"), "head")
+    tenant = uuid4()
+    owner = make_account(database, tenant)
+    peer = make_account(database, tenant, "peer")
+    outsider = make_account(database, uuid4())
+    app = create_app(postgres_settings)
+    compute = "/api/v1/compute/classical"
+    confirm = "/api/v1/compiler/confirm"
+    with signed_in(app, owner) as client:
+        doc = json.loads(Path("examples/classical-feasible.json").read_text())
+        pid = client.post("/api/v1/problems", json=doc).json()["problem_id"]
+        body = {"problem_id": pid}
+        assert client.post(compute, json=body).status_code == 409
+        receipt = client.post(
+            confirm, json={**body, "reviewed_problem": doc, "confirmed": True}
+        ).json()
+        assert client.post(compute, json=body, headers={"X-QX-CSRF": "invalid"}).status_code == 403
+        assert client.post(compute, json={**body, "budget": 999}).status_code == 422
+        for solver in ("ortools-cp-sat", "exact-enumeration"):
+            response = client.post(compute, json={**body, "solver_id": solver})
+            assert response.status_code == 200
+            record = response.json()
+            assert record["solver_id"] == solver and record["solver_version"]
+            assert record["problem_digest"] == receipt["digest"]
+            assert record["backend_id"] == "local.cpu" and record["elapsed_seconds"] >= 0
+            assert record["verified"] and record["result"]["status"] == "OPTIMAL"
+            assert record["result"]["objective"] == 4
+            path = "/api/v1/executions/" + record["execution_id"]
+            assert client.get(path).json() == record
+        for filename, expected in (("cloud-problem", 422), ("classical-infeasible", 200)):
+            other = json.loads(Path(f"examples/{filename}.json").read_text())
+            key = client.post("/api/v1/problems", json=other).json()["problem_id"]
+            assert (
+                client.post(
+                    confirm, json={"problem_id": key, "reviewed_problem": other, "confirmed": True}
+                ).status_code
+                == 200
+            )
+            response = client.post(compute, json={"problem_id": key})
+            assert response.status_code == expected
+            if expected == 200:
+                assert response.json()["result"]["status"] == "INFEASIBLE"
+                assert not response.json()["verified"]
+        from app.services.classical import _slots
+
+        with _slots, _slots:
+            assert client.post(compute, json=body).status_code == 503
+        monkeypatch.setattr(
+            CpSat, "solve", Mock(return_value=Outcome(status="OPTIMAL", assignment={}, objective=0))
+        )
+        rejected = client.post(compute, json=body).json()
+        assert not rejected["verified"] and rejected["result"]["status"] == "ERROR"
+        assert rejected["result"]["assignment"] is None
+        monkeypatch.setattr(CpSat, "solve", Mock(side_effect=RuntimeError("private")))
+        failure = client.post(compute, json=body)
+        assert failure.json()["result"]["status"] == "ERROR" and "private" not in failure.text
+    with signed_in(create_app(postgres_settings), owner) as client:
+        assert client.get(path).json() == record
+    with signed_in(app, peer) as client:
+        assert client.get(path).status_code == 404
+        assert client.post(compute, json=body).status_code == 409
+    with signed_in(app, outsider) as client:
+        assert client.get(path).status_code == 404
+        assert client.post(compute, json=body).status_code == 404

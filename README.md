@@ -1,12 +1,12 @@
-# Project QX v0.10.0 — Solver registry
+# Project QX v0.11.0 — Classical placement
 
 See the [specification](docs/QX_SPEC.md), [QX-IR and migration guide](docs/qx-ir.md),
 [compiler](docs/compiler.md) and [feature extraction](docs/features.md).
 Authenticated GET /api/v1/solvers exposes the [solver registry](docs/solvers.md).
-All planned integrations are currently unavailable.
-Apply 0006_confirmations and follow the [authentication guide](docs/auth.md) to provision
+See [classical execution](docs/classical.md) for CP-SAT and exact enumeration.
+Apply 0007_executions and follow the [authentication guide](docs/auth.md) to provision
 accounts. Problem, compiler and solver routes require authenticated sessions.
-Review and explicitly confirm the saved QX-IR before any future solve. No solver runs.
+Explicit confirmation is required before each distinct problem can be solved.
 
 The following Phase 1 notes describe the previous release and setup.
 
@@ -142,4 +142,4 @@ verification environment. The native server and database were actually executed.
 - [Historical Phase 0 report](docs/phase-0.md)
 - [Historical Phase 1 gateway report](docs/phase-1.md)
 
-Phase 6 requires explicit owner approval.
+Phase 7 requires explicit owner approval.

@@ -43,7 +43,7 @@ uv run uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8443 \\
 
 ## Browser contract
 
-Health, readiness and system information remain public. All problem, feature, solver discovery
+Health, readiness and system information remain public. All compute, execution, problem, feature, solver discovery
 and compiler routes require a valid session. OpenAPI exposes QXSession as
 cookie authentication and X-QX-CSRF as a required header on writes.
 

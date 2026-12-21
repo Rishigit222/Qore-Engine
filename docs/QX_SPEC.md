@@ -48,14 +48,17 @@ Authenticated GET /api/v1/solvers exposes planned IDs as unavailable.
 Implemented adapters declare version, input schema, supported problem and
 variable types, backend and hardware, limits, cost and quality estimation
 support and independent verification needs. Register adapters without
-changing routes. No executable solver ships in Phase 5.
+changing routes. Phase 6 supplies two executable CPU adapters.
+
+## [Phase 6 classical execution](classical.md)
+
+- Classical placement with OR-Tools CP-SAT, CPU, memory, region, assignment,
+  cost and time limits. Exact enumeration provides a second method for small cases.
+  Deterministic feasible and infeasible datasets are in backend/examples. POST /api/v1/compute/classical and GET /api/v1/executions/{id}.
+  Outcomes are OPTIMAL, FEASIBLE, INFEASIBLE, UNKNOWN, TIMEOUT and ERROR.
 
 ## Separate approval required
 
-- 6. Classical placement with OR-Tools CP-SAT, CPU, memory, region, assignment,
-  cost and time limits. Add a second compatible method and deterministic
-  synthetic datasets. POST /api/v1/compute/classical and GET /api/v1/executions/{id}.
-  Outcomes are OPTIMAL, FEASIBLE, INFEASIBLE, UNKNOWN, TIMEOUT and ERROR.
 - 7. PennyLane QAOA simulator for small Max-Cut with QUBO, configurable
   qubits, depth, optimizer and shots. Separate Braket backend and mock, paid
   opt-in, cost caps and classical baselines. POST /api/v1/compute/quantum
