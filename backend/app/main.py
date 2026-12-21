@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from sqlalchemy.exc import OperationalError, TimeoutError
 from starlette.concurrency import run_in_threadpool
 
-from app.api import auth, compiler, problems
+from app.api import auth, compiler, problems, solvers
 from app.api.routes import router
 from app.compiler.providers import BedrockProvider, MockProvider
 from app.config import BackendSettings, load_settings
@@ -21,10 +21,13 @@ from app.repositories.health import PostgresHealthRepository
 from app.services.auth import Auth
 from app.services.problems import MissingProblem
 from app.services.system import RuntimeState, SystemService
+from app.solvers.registry import SolverRegistry
 from qx.api.schemas import ErrorEnvelope
 
 
-def create_app(settings: BackendSettings | None = None) -> FastAPI:
+def create_app(
+    settings: BackendSettings | None = None, *, registry: SolverRegistry | None = None
+) -> FastAPI:
     """Create isolated app state and a lazy pool; startup does not require DB availability."""
     config = settings if settings is not None else load_settings()
     installed_version = version("qx-backend")
@@ -51,7 +54,7 @@ def create_app(settings: BackendSettings | None = None) -> FastAPI:
 
     app = FastAPI(
         title="Project QX API",
-        description="QX-IR problem storage and system health.",
+        description="QX-IR storage, compiler, solver discovery and system health.",
         version=installed_version,
         lifespan=lifespan,
         debug=False,
@@ -62,6 +65,7 @@ def create_app(settings: BackendSettings | None = None) -> FastAPI:
         responses={500: {"model": ErrorEnvelope, "description": "Internal server error"}},
     )
     app.state.dependencies = Dependencies(
+        solvers=registry if registry is not None else SolverRegistry(),
         database=database,
         system=system,
         auth=Auth(Accounts(database), config.tenant_id),
@@ -69,6 +73,7 @@ def create_app(settings: BackendSettings | None = None) -> FastAPI:
     logger = configure_http_boundary(app, config.log_level)
     app.include_router(router)
     app.include_router(auth.router)
+    app.include_router(solvers.router)
     app.add_exception_handler(MissingProblem, problems.missing)
     app.add_exception_handler(OperationalError, service_not_ready_handler)
     app.add_exception_handler(TimeoutError, service_not_ready_handler)

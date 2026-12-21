@@ -68,6 +68,7 @@ def test_routes_with_explicit_service_override(
             "/api/v1/compiler/validate",
             "/api/v1/compiler/clarify",
             "/api/v1/problems",
+            "/api/v1/solvers",
             "/api/v1/problems/{problem_id}",
             "/api/v1/problems/{problem_id}/features",
             "/health",
@@ -129,7 +130,9 @@ def test_security_contract(backend_settings: BackendSettings) -> None:
         scheme = schema["components"]["securitySchemes"]["QXSession"]
         assert scheme["in"] == "cookie" and scheme["name"] == "__Host-qx_session"
         for path, methods in schema["paths"].items():
-            if not path.startswith(("/api/v1/auth", "/api/v1/compiler", "/api/v1/problems")):
+            if not path.startswith(
+                ("/api/v1/auth", "/api/v1/compiler", "/api/v1/problems", "/api/v1/solvers")
+            ):
                 continue
             for method, operation in methods.items():
                 if not path.endswith("/login"):
@@ -141,3 +144,26 @@ def test_security_contract(backend_settings: BackendSettings) -> None:
                         p["name"].lower() == "x-qx-csrf" and p["required"]
                         for p in operation["parameters"]
                     )
+
+
+def test_solver_openapi_and_injection(backend_settings: BackendSettings) -> None:
+    from app.core.security import current_user
+    from app.solvers.registry import SolverRegistry
+
+    path = "/api/v1/solvers"
+    app = create_app(backend_settings, registry=SolverRegistry(planned=["test.future"]))
+    with TestClient(app) as client:
+        assert client.get(path).status_code == 401
+        schema = client.get("/openapi.json").json()
+        operation = schema["paths"][path]["get"]
+        assert operation["security"] == [{"QXSession": []}]
+        response = operation["responses"]["200"]["content"]["application/json"]["schema"]
+        assert response["type"] == "array"
+        assert response["items"]["discriminator"]["propertyName"] == "available"
+        for variant in ("Available", "Unavailable"):
+            assert "available" in schema["components"]["schemas"][variant]["required"]
+        app.dependency_overrides[current_user] = lambda: None
+        assert client.get(path).json() == [
+            {"id": "test.future", "available": False, "reason": "not_implemented"}
+        ]
+        assert client.post(path).status_code == 405

@@ -416,6 +416,11 @@ def test_sessions(
         user = response.json()
         assert user["tenant_id"] == account["tenant_id"] and "password" not in response.text
         assert client.get(AUTH + "/me").json() == user
+        discovery = client.get("/api/v1/solvers")
+        assert discovery.status_code == 200
+        assert "no-store" in discovery.headers["cache-control"]
+        assert [r["id"] for r in discovery.json()] == ["braket", "ortools-cp-sat", "pennylane-qaoa"]
+        assert all(row["available"] is False for row in discovery.json())
         assert "no-store" in client.get(AUTH + "/me").headers["cache-control"]
         assert client.post(AUTH + "/logout").status_code == 422
         assert client.post(AUTH + "/logout", headers=LOGIN_HEADER).status_code == 403

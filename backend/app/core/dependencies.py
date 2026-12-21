@@ -10,11 +10,13 @@ from sqlalchemy.orm import Session
 from app.database.connection import Database
 from app.services.auth import Auth
 from app.services.system import SystemService
+from app.solvers.registry import SolverRegistry
 
 
 @dataclass(frozen=True, slots=True)
 class Dependencies:
     auth: Auth
+    solvers: SolverRegistry
     database: Database
     system: SystemService
 

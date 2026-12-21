@@ -1,9 +1,11 @@
-# Project QX v0.9.0 — Phase 3 compiler review
+# Project QX v0.10.0 — Solver registry
 
 See the [specification](QX_SPEC.md), [QX-IR and migration guide](qx-ir.md),
 [compiler](compiler.md) and [feature extraction](features.md).
+Authenticated GET /api/v1/solvers exposes the [solver registry](solvers.md).
+All planned integrations are currently unavailable.
 Apply 0006_confirmations and follow the [authentication guide](auth.md) to provision
-accounts. Problem and compiler routes now require authenticated sessions.
+accounts. Problem, compiler and solver routes require authenticated sessions.
 Review and explicitly confirm the saved QX-IR before any future solve. No solver runs.
 
 The following Phase 1 notes describe the previous release and setup.

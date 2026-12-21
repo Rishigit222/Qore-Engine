@@ -42,12 +42,16 @@ the PostgreSQL suite. Verify publication and wait for the next approval.
   POST /api/v1/auth/logout and GET /api/v1/auth/me with FastAPI and pwdlib,
   secure HttpOnly cookies, CSRF protection and authenticated tenant scope.
 
+## [Phase 5 solver registry](solvers.md)
+
+Authenticated GET /api/v1/solvers exposes planned IDs as unavailable.
+Implemented adapters declare version, input schema, supported problem and
+variable types, backend and hardware, limits, cost and quality estimation
+support and independent verification needs. Register adapters without
+changing routes. No executable solver ships in Phase 5.
+
 ## Separate approval required
 
-- 5. GET /api/v1/solvers. Independent registry with real availability, ID,
-  version, input schema, problem and variable types, backend, hardware,
-  limits, cost and quality estimates, and verification needs. Extend without
-  changing the router.
 - 6. Classical placement with OR-Tools CP-SAT, CPU, memory, region, assignment,
   cost and time limits. Add a second compatible method and deterministic
   synthetic datasets. POST /api/v1/compute/classical and GET /api/v1/executions/{id}.

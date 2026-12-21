@@ -1,9 +1,11 @@
-# Project QX v0.9.0 — Phase 3 compiler review
+# Project QX v0.10.0 — Solver registry
 
 See the [specification](QX_SPEC.md), [QX-IR and migration guide](qx-ir.md),
 [compiler](compiler.md) and [feature extraction](features.md).
+Authenticated GET /api/v1/solvers exposes the [solver registry](solvers.md).
+All planned integrations are currently unavailable.
 Apply 0006_confirmations and follow the [authentication guide](auth.md) to provision
-accounts. Problem and compiler routes now require authenticated sessions.
+accounts. Problem, compiler and solver routes require authenticated sessions.
 Review and explicitly confirm the saved QX-IR before any future solve. No solver runs.
 
 The following Phase 1 notes describe the previous release and setup.
@@ -25,16 +27,16 @@ The original Phase 0 `src/` layout has been consolidated into the requested
 is preserved for regression testing; both packages share one locked distribution. QX's future domain types must not depend on FastAPI,
 SQLAlchemy, vendor SDKs or worker transports.
 
-## Target module boundaries (gateway implemented; others planned)
+## Module boundaries and planned extensions
 
 | Module | Proposed package | Responsibility |
 | --- | --- | --- |
-| API Gateway | `backend/app/api` (shared `qx.api` boundary) | HTTP transport, lifecycle health, request correlation and errors (Phase 1); auth pending |
+| API Gateway | `backend/app/api` (shared `qx.api` boundary) | HTTP transport, lifecycle health, request correlation and errors and authenticated identity |
 | Problem Understanding Service | `qx.understanding` | Natural-language to structured problem |
 | QX-IR | `qx.ir` | Versioned typed contracts and schema |
 | Problem Compiler | `qx.compiler` | Validated representation to executable model |
 | Problem Feature Extraction | `qx.features` | Deterministic extraction of problem features |
-| Solver Registry | `qx.solvers.registry` | Common solver contract and capability registry |
+| Solver Registry | `app.solvers.registry` | Common solver contract and capability registry |
 | Adaptive Computational Router | `qx.routing` | Budget/feature/capability-aware selection |
 | Classical Solver Engine | `qx.solvers.classical` | OR-Tools and classical execution adapters |
 | Quantum Solver Engine | `qx.solvers.quantum` | PennyLane and Braket optional adapters |
