@@ -73,6 +73,7 @@ def test_routes_with_explicit_service_override(
             "/api/v1/compute/quantum",
             "/api/v1/quantum/devices",
             "/api/v1/router/decide",
+            "/api/v1/evaluations",
             "/api/v1/jobs",
             "/api/v1/jobs/{id}",
             "/api/v1/jobs/{id}/cancel",
@@ -147,6 +148,7 @@ def test_security_contract(backend_settings: BackendSettings) -> None:
                     "/api/v1/compute",
                     "/api/v1/quantum",
                     "/api/v1/router",
+                    "/api/v1/evaluations",
                     "/api/v1/jobs",
                     "/api/v1/executions",
                 )

@@ -79,10 +79,13 @@ POST and GET /api/v1/jobs, GET /api/v1/jobs/{id}, POST /api/v1/jobs/{id}/cancel.
   COMPLETED, FAILED, CANCELLED and TIMEOUT. Return 202 with job IDs for
   compute requests. Enforce budgets, idempotency and safe retries.
 
+## [Phase 10 candidate evaluator](evaluations.md)
+
+POST /api/v1/evaluations. Independently check constraints and objectives
+  including misleading submissions. Distinguish feasible, best found and proven optimal.
+
 ## Separate approval required
 
-- 10. POST /api/v1/evaluations. Independently check constraints and objectives
-  including misleading submissions. Distinguish feasible, best found and proven optimal.
 - 11. GET /api/v1/experiments, /api/v1/experiments/{id}, /api/v1/analytics/routing
   and /api/v1/analytics/benchmarks. Store predictions, observations, failures
   and versions. Require explicit consent for cross-tenant training.

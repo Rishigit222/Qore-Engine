@@ -1,6 +1,8 @@
 import json
 from uuid import UUID
 
+from sqlalchemy import select
+
 from app.database.connection import Database
 from app.models.execution import ExecutionRow
 from app.schemas.executions import Execution
@@ -33,3 +35,21 @@ class Executions:
                 return None
             model = QuantumExecution if "quantum" in row.record else Execution
             return model.model_validate_json(json.dumps(row.record))
+
+    def for_evaluation(self, keys: set[UUID]) -> dict[UUID, Execution]:
+        if not keys:
+            return {}
+        with self.db.session() as session:
+            rows = session.scalars(
+                select(ExecutionRow).where(
+                    ExecutionRow.tenant_id == self.tenant_id,
+                    ExecutionRow.user_id == self.user_id,
+                    ExecutionRow.execution_id.in_(keys),
+                )
+            )
+            return {
+                row.execution_id: (
+                    QuantumExecution if "quantum" in row.record else Execution
+                ).model_validate_json(json.dumps(row.record))
+                for row in rows
+            }

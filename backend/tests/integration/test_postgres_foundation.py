@@ -994,3 +994,125 @@ def test_paid_job_lost_response(
         api.create_quantum_task.assert_called_once()
         assert api.create_quantum_task.call_args.kwargs["clientToken"] == job_id
         assert not once(app.state.dependencies)
+
+
+def test_evaluation_api(
+    postgres_settings: BackendSettings, database: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from uuid import uuid4
+
+    from app.repositories.executions import Executions
+    from app.schemas.executions import Outcome
+    from app.services import evaluations
+    from app.worker import once
+
+    for name, value in settings_environment(postgres_settings).items():
+        monkeypatch.setenv(name, value)
+    command.upgrade(Config("alembic.ini"), "head")
+    tenant = uuid4()
+    owner = make_account(database, tenant)
+    peer = make_account(database, tenant, "peer")
+    outsider = make_account(database, uuid4())
+    app = create_app(postgres_settings)
+    endpoint = "/api/v1/evaluations"
+    with TestClient(app, base_url=HTTPS) as anon:
+        assert (
+            anon.post(
+                endpoint,
+                json={"problem_id": str(uuid4()), "candidates": [{"assignment": {}}]},
+                headers=LOGIN_HEADER,
+            ).status_code
+            == 401
+        )
+    with signed_in(app, owner) as client:
+        for filename, engine, score in (
+            ("classical-feasible", "classical", 4),
+            ("max-cut", "quantum", 5),
+        ):
+            doc = json.loads(Path(f"examples/{filename}.json").read_text())
+            pid = client.post("/api/v1/problems", json=doc).json()["problem_id"]
+            body = {"problem_id": pid, "candidates": [{"assignment": {}}]}
+            assert client.post(endpoint, json=body).status_code == 409
+            receipt = client.post(
+                "/api/v1/compiler/confirm",
+                json={"problem_id": pid, "confirmed": True, "reviewed_problem": doc},
+            ).json()
+            assert (
+                client.post(endpoint, json=body, headers={"X-QX-CSRF": "invalid"}).status_code
+                == 403
+            )
+            assert client.post(endpoint, json={**body, "tenant_id": str(tenant)}).status_code == 422
+            assert client.post(endpoint, json=body).json()["best_objective"] is None
+            run = complete(
+                app, client, client.post("/api/v1/compute/" + engine, json={"problem_id": pid})
+            ).json()
+            ref = {"execution_id": run["execution_id"]}
+            request = {
+                "problem_id": pid,
+                "candidates": [
+                    ref,
+                    {
+                        "assignment": run["result"]["assignment"],
+                        "status": "OPTIMAL",
+                        "objective": -123,
+                    },
+                ],
+            }
+            reply = client.post(endpoint, json=request)
+            assert reply.status_code == 200
+            result = reply.json()
+            assert result["problem_digest"] == receipt["digest"]
+            assert result["best_objective"] == score
+            stored, lie = result["candidates"]
+            assert stored["execution_id"] == run["execution_id"] and stored["proven_optimal"]
+            assert (
+                lie["violations"] == ["objective_mismatch"] and lie["recomputed_objective"] == score
+            )
+            assert not once(app.state.dependencies)
+            if engine == "classical":
+                previous = ref
+            else:
+                assert (
+                    client.post(endpoint, json={**body, "candidates": [previous]}).status_code
+                    == 409
+                )
+        repo = Executions(database, tenant, UUID(client.get(AUTH + "/me").json()["user_id"]))
+        key = UUID(run["execution_id"])
+        execution = repo.get(key)
+        assert execution
+        with monkeypatch.context() as patch:
+            invalid = execution.model_copy(
+                update={
+                    "verified": True,
+                    "result": Outcome(status="OPTIMAL", assignment={"a": "0"}, objective=999),
+                }
+            )
+            patch.setattr(Executions, "for_evaluation", lambda self, keys: {key: invalid})
+            rejected = client.post(endpoint, json=request).json()["candidates"][0]
+            assert not rejected["feasible"] and not rejected["proven_optimal"]
+            absent = execution.model_copy(update={"result": Outcome(status="TIMEOUT")})
+            patch.setattr(Executions, "for_evaluation", lambda self, keys: {key: absent})
+            assert client.post(endpoint, json=request).json()["candidates"][0]["violations"] == [
+                "no_assignment"
+            ]
+            stale = execution.model_copy(update={"problem_digest": "different"})
+            patch.setattr(Executions, "for_evaluation", lambda self, keys: {key: stale})
+            assert client.post(endpoint, json=request).status_code == 409
+        with monkeypatch.context() as patch:
+            patch.setattr(evaluations, "compare", lambda *args: raise_timeout())
+            assert client.post(endpoint, json=request).status_code == 503
+    with signed_in(app, peer) as client:
+        assert (
+            client.post(
+                "/api/v1/compiler/confirm",
+                json={"problem_id": pid, "confirmed": True, "reviewed_problem": doc},
+            ).status_code
+            == 200
+        )
+        assert client.post(endpoint, json=request).status_code == 404
+    with signed_in(app, outsider) as client:
+        assert client.post(endpoint, json=request).status_code == 404
+
+
+def raise_timeout() -> None:
+    raise TimeoutError

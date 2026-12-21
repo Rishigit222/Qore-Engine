@@ -1,4 +1,4 @@
-# Project QX v0.14.0 — Execution orchestrator
+# Project QX v0.15.0 — Candidate evaluator
 
 See the [specification](QX_SPEC.md), [QX-IR and migration guide](qx-ir.md),
 [compiler](compiler.md) and [feature extraction](features.md).
@@ -7,6 +7,7 @@ See [classical execution](classical.md) for CP-SAT and exact enumeration.
 See [quantum execution](quantum.md) for Max-Cut, device discovery and paid-run controls.
 See [routing](routing.md) for solver recommendations and offline benchmarks.
 Compute requests now return HTTP 202. See [jobs and workers](jobs.md) for polling and retries.
+Use [candidate evaluation](evaluations.md) to check objectives and compare assignments.
 Apply 0009_jobs and follow the [authentication guide](auth.md) to provision
 accounts. Problem, compiler and solver routes require authenticated sessions.
 Explicit confirmation is required before each distinct problem can be solved.
