@@ -15,6 +15,9 @@ SSLMode = Literal["disable", "require", "verify-ca", "verify-full"]
 class BackendSettings(Settings):
     """Validate connection details before any service is initialized."""
 
+    ai_provider: Literal["mock", "bedrock"] = "mock"
+    bedrock_model_id: Nonblank | None = None
+    bedrock_region: Nonblank | None = None
     db_host: Nonblank = "127.0.0.1"
     db_port: Annotated[int, Field(ge=1, le=65535)] = 5432
     db_name: Nonblank
@@ -35,6 +38,8 @@ class BackendSettings(Settings):
 
     @model_validator(mode="after")
     def require_verified_tls(self) -> Self:
+        if self.ai_provider == "bedrock" and not (self.bedrock_model_id and self.bedrock_region):
+            raise ValueError("Bedrock requires model ID and region")
         if self.environment in {"staging", "production"} and self.db_sslmode != "verify-full":
             raise ValueError("Staging and production require db_sslmode=verify-full.")
         return self

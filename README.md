@@ -1,10 +1,11 @@
-# Project QX v0.4.0 — Phase 2
+# Project QX v0.5.0 — Phase 3
+
+See the [compiler guide](docs/compiler.md) for parsing, clarification and validation.
 
 See [QX-IR and API examples](docs/qx-ir.md). The canonical backend adds POST and GET
 /api/v1/problems and GET /api/v1/problems/{problem_id}. Apply migration
 0002_problems before use. The database now stores problem documents. No solver
 runs. Keep access private until authentication and tenant isolation are added.
-The current PostgreSQL suite has 104 tests including seven database tests.
 The following Phase 1 notes describe the previous release and setup.
 
 # Project QX — Backend Foundation
@@ -139,5 +140,4 @@ verification environment. The native server and database were actually executed.
 - [Historical Phase 0 report](docs/phase-0.md)
 - [Historical Phase 1 gateway report](docs/phase-1.md)
 
-Phase 1 remains the approved boundary. Phase 2 and all computational modules
-require explicit owner approval.
+Phase 4 requires explicit owner approval.

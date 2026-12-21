@@ -8,8 +8,9 @@ from fastapi import FastAPI
 from sqlalchemy.exc import OperationalError, TimeoutError
 from starlette.concurrency import run_in_threadpool
 
-from app.api import problems
+from app.api import compiler, problems
 from app.api.routes import router
+from app.compiler.providers import BedrockProvider, MockProvider
 from app.config import BackendSettings, load_settings
 from app.core.dependencies import Dependencies
 from app.core.errors import service_not_ready_handler
@@ -65,4 +66,10 @@ def create_app(settings: BackendSettings | None = None) -> FastAPI:
     app.add_exception_handler(OperationalError, service_not_ready_handler)
     app.add_exception_handler(TimeoutError, service_not_ready_handler)
     app.include_router(problems.router)
+    app.state.compiler_provider = (
+        BedrockProvider(str(config.bedrock_model_id), str(config.bedrock_region))
+        if config.ai_provider == "bedrock"
+        else MockProvider()
+    )
+    app.include_router(compiler.router)
     return app

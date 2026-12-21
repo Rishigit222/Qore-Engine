@@ -1,0 +1,52 @@
+"""Stateless compilation boundary."""
+
+from typing import Annotated, cast
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+
+from app.compiler.contracts import (
+    BadOutput,
+    Clarification,
+    InvalidRequest,
+    Provider,
+    ProviderFailure,
+    RequestText,
+    Result,
+)
+from app.compiler.service import compile_request
+from app.schemas.problems import ProblemCreate
+
+router = APIRouter(prefix="/api/v1/compiler", tags=["compiler"])
+
+
+def provider(request: Request) -> Provider:
+    return cast(Provider, request.app.state.compiler_provider)
+
+
+Model = Annotated[Provider, Depends(provider)]
+
+
+def respond(body: RequestText, model: Provider) -> Result:
+    try:
+        return compile_request(model, body)
+    except InvalidRequest:
+        raise HTTPException(422) from None
+    except BadOutput:
+        raise HTTPException(502) from None
+    except ProviderFailure:
+        raise HTTPException(503) from None
+
+
+@router.post("/parse")
+def parse(body: RequestText, model: Model) -> Result:
+    return respond(body, model)
+
+
+@router.post("/clarify")
+def clarify(body: Clarification, model: Model) -> Result:
+    return respond(body, model)
+
+
+@router.post("/validate")
+def validate(body: ProblemCreate) -> ProblemCreate:
+    return body
