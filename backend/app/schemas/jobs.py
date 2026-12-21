@@ -30,6 +30,7 @@ class Ticket(IR):
 
 
 class Job(IR):
+    decision_id: UUID | None = None
     job_id: UUID
     problem_id: UUID
     solver_id: str

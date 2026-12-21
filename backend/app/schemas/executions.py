@@ -10,6 +10,7 @@ Status = Literal["OPTIMAL", "FEASIBLE", "INFEASIBLE", "UNKNOWN", "TIMEOUT", "ERR
 
 
 class ComputeRequest(BaseModel):
+    decision_id: UUID | None = None
     model_config = ConfigDict(extra="forbid")
     problem_id: UUID
     solver_id: Literal["ortools-cp-sat", "exact-enumeration"] = "ortools-cp-sat"

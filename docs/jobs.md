@@ -39,7 +39,8 @@ execution. All three submission paths use the same job store.
 | POST /api/v1/jobs/{id}/cancel | Cancel a queued job or discard a running local result. |
 | GET /api/v1/executions/{id} | Read the original typed solver result when execution_id is present. |
 
-Use a unique key per intended run. Keep the same key and payload across
+All submission paths accept an optional decision_id for [experiment memory](experiments.md).
+Reuse that same value on retries. Use a unique key per intended run. Keep the same key and payload across
 network retries. Keys are scoped to a tenant and user across all three
 submission routes. Supply 1–128 letters, digits, dots, underscores, colons
 or hyphens. A key is mandatory for braket. Without a key, every local

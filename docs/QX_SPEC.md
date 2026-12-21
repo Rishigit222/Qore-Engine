@@ -84,11 +84,14 @@ POST and GET /api/v1/jobs, GET /api/v1/jobs/{id}, POST /api/v1/jobs/{id}/cancel.
 POST /api/v1/evaluations. Independently check constraints and objectives
   including misleading submissions. Distinguish feasible, best found and proven optimal.
 
-## Separate approval required
+## [Phase 11 experiment memory](experiments.md)
 
-- 11. GET /api/v1/experiments, /api/v1/experiments/{id}, /api/v1/analytics/routing
+GET /api/v1/experiments, /api/v1/experiments/{id}, /api/v1/analytics/routing
   and /api/v1/analytics/benchmarks. Store predictions, observations, failures
   and versions. Require explicit consent for cross-tenant training.
+
+## Separate approval required
+
 - 12. Harden authentication, roles, audit, rate limits, secrets, metering and
   cost caps. Add OpenTelemetry, CloudWatch and Terraform for ECS Fargate,
   PostgreSQL, SQS and S3. Require encryption, least privilege and read-only

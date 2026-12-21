@@ -9,12 +9,14 @@ from app.compiler.confirmation import fingerprint
 from app.core.dependencies import Dependencies
 from app.quantum.maxcut import graph_for
 from app.repositories.executions import Executions
+from app.repositories.experiments import Memory
 from app.repositories.jobs import Jobs, NotFound
 from app.routing.benchmarks import reviewed
 from app.schemas.executions import ComputeRequest, Execution
 from app.schemas.jobs import Job, NewJob, Submission, Ticket
 from app.schemas.quantum import Options, QuantumRequest
 from app.services import classical, quantum
+from app.services.experiments import require_decision
 from app.solvers.classical import PlacementSolver, Unsupported
 from app.solvers.quantum import QuantumSolver
 from app.solvers.registry import SolverUnavailable
@@ -42,7 +44,9 @@ def validate(repo: Executions, deps: Dependencies, body: Submission) -> tuple[st
             raise PermissionError
         if "seed" not in body.options.model_fields_set and doc.metadata.seed is not None:
             body.options = body.options.model_copy(update={"seed": doc.metadata.seed % 2**32})
-    return fingerprint(doc), min(doc.policy.time_limit_seconds, 60)
+    digest = fingerprint(doc)
+    require_decision(Memory(repo), body, digest)
+    return digest, min(doc.policy.time_limit_seconds, 60)
 
 
 def submit(repo: Executions, deps: Dependencies, body: Submission, key: str | None) -> Job:
@@ -74,7 +78,9 @@ def process(deps: Dependencies, ticket: Ticket) -> None:
         if row is None:
             return
         try:
-            body = TypeAdapter(NewJob).validate_python(row.payload)
+            body = TypeAdapter(NewJob).validate_python(
+                {**row.payload, "decision_id": row.decision_id}
+            )
             digest, limit = validate(repo, deps, body)
             if (
                 digest != row.digest

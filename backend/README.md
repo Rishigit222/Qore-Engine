@@ -1,4 +1,4 @@
-# Project QX v0.15.0 — Candidate evaluator
+# Project QX v0.16.0 — Experiment memory
 
 See the [specification](../docs/QX_SPEC.md), [QX-IR and migration guide](../docs/qx-ir.md),
 [compiler](../docs/compiler.md) and [feature extraction](../docs/features.md).
@@ -8,7 +8,8 @@ See [quantum execution](../docs/quantum.md) for Max-Cut, device discovery and pa
 See [routing](../docs/routing.md) for solver recommendations and offline benchmarks.
 Compute requests now return HTTP 202. See [jobs and workers](../docs/jobs.md) for polling and retries.
 Use [candidate evaluation](../docs/evaluations.md) to check objectives and compare assignments.
-Apply 0009_jobs and follow the [authentication guide](../docs/auth.md) to provision
+See [experiment memory](../docs/experiments.md) for linked predictions, observations and consent.
+Apply 0011_memory and follow the [authentication guide](../docs/auth.md) to provision
 accounts. Problem, compiler and solver routes require authenticated sessions.
 Explicit confirmation is required before each distinct problem can be solved.
 

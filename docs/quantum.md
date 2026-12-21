@@ -3,7 +3,7 @@
 ## Local run
 
 Sync the locked backend environment and apply migrations through
-0009_jobs. Start a [worker](jobs.md) alongside the API.
+0011_memory. Start a [worker](jobs.md) alongside the API.
 
 1. [Sign in](auth.md). GET /api/v1/quantum/devices reports locally configured
    availability and backend mode. It never polls AWS or promises live capacity.

@@ -13,6 +13,7 @@ from app.api import (
     classical,
     compiler,
     evaluations,
+    experiments,
     jobs,
     problems,
     quantum,
@@ -96,6 +97,7 @@ def create_app(
     app.include_router(classical.router)
     app.include_router(jobs.router)
     app.include_router(evaluations.router)
+    app.include_router(experiments.router)
     app.include_router(quantum.router)
     app.include_router(routing.router)
     app.add_exception_handler(MissingProblem, problems.missing)

@@ -3,7 +3,7 @@
 POST /api/v1/evaluations checks a batch against one confirmed problem.
 It reads the original QX-IR and optional stored executions. It does not
 start a job, submit a provider task or modify the execution history.
-The response is computed on demand. Migration 0009_jobs remains the head.
+The response is computed on demand. Evaluation itself needs no new migration.
 
 ## Request
 

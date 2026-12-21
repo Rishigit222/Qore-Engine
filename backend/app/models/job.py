@@ -13,6 +13,12 @@ class JobRow(Base):
     __tablename__ = "qx_jobs"
     __table_args__ = (
         UniqueConstraint("tenant_id", "user_id", "request_key"),
+        ForeignKeyConstraint(
+            ["tenant_id", "user_id", "decision_id"],
+            ["qx_decisions.tenant_id", "qx_decisions.user_id", "qx_decisions.decision_id"],
+            name="fk_jobs_decision",
+        ),
+        Index("ix_jobs_owner_decision", "tenant_id", "user_id", "decision_id"),
         Index("ix_jobs_owner_created", "tenant_id", "user_id", "created_at", "job_id"),
         ForeignKeyConstraint(
             ["tenant_id", "user_id", "problem_id", "digest"],
@@ -28,6 +34,7 @@ class JobRow(Base):
     tenant_id: Mapped[UUID] = mapped_column(primary_key=True)
     user_id: Mapped[UUID] = mapped_column(primary_key=True)
     job_id: Mapped[UUID] = mapped_column(primary_key=True)
+    decision_id: Mapped[UUID | None]
     problem_id: Mapped[UUID]
     digest: Mapped[str]
     request_key: Mapped[str]

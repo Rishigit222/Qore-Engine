@@ -22,6 +22,7 @@ class Options(IR):
 
 
 class QuantumRequest(BaseModel):
+    decision_id: UUID | None = None
     model_config = ConfigDict(extra="forbid")
     problem_id: UUID
     solver_id: Target = "pennylane-qaoa"

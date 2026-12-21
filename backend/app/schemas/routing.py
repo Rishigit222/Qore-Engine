@@ -33,6 +33,7 @@ class Candidate(IR):
 
 
 class Decision(IR):
+    decision_id: UUID
     problem_id: UUID
     problem_digest: str
     strategy: Literal["rule_based", "lightgbm"]
@@ -61,7 +62,14 @@ class Observation(IR):
     schema_version: Literal["1.0.0"] = "1.0.0"
 
 
+class TrainingGrant(IR):
+    tenant_id: UUID
+    user_id: UUID
+    grant_id: UUID
+
+
 class Artifact(IR):
+    grant: TrainingGrant | None = None
     version: UUID
     schema_version: Literal["1.0.0"] = "1.0.0"
     library: str

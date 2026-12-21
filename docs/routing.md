@@ -25,6 +25,7 @@ permissions. Optional quantum_options use the Phase 7 schema. A recommendation
 does not start a solver, contact AWS, reserve a device or grant execution rights.
 Compute endpoints recheck permissions independently.
 
+Save decision_id to link a later job to this recommendation.
 Read selected, ordered alternatives, excluded reasons, explanation and
 quantum_suitable. A null selection with HTTP 200 means no solver qualifies.
 Unauthorized sessions return 401, invalid CSRF 403, unknown or other-tenant
@@ -99,4 +100,4 @@ Only paired placement uses learned rankings. Quantum routing remains rule-based.
 
 Tests use disposable data. No deployment-specific performance gain follows
 from the test runs. Validate against representative workloads before relying
-on a model. No cross-tenant or cross-account learning occurs.
+on a model. Ordinary retraining is account-local. See [explicit learning grants](experiments.md) for the separate opt-in path.

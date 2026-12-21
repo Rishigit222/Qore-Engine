@@ -63,7 +63,7 @@ class Jobs:
         return row
 
     def create(self, body: Submission, request_key: str, digest: str, limit: int) -> Job:
-        payload = body.model_dump(mode="json")
+        payload = body.model_dump(mode="json", exclude={"decision_id"})
         with self.repo.db.session() as session, session.begin():
             session.execute(
                 insert(JobRow)
@@ -71,6 +71,7 @@ class Jobs:
                     tenant_id=self.repo.tenant_id,
                     user_id=self.repo.user_id,
                     job_id=uuid4(),
+                    decision_id=body.decision_id,
                     problem_id=body.problem_id,
                     digest=digest,
                     request_key=request_key,
@@ -89,7 +90,11 @@ class Jobs:
                 .where(*self.scope, JobRow.request_key == request_key)
                 .with_for_update()
             ).one()
-            if row.payload != payload or row.digest != digest:
+            if (
+                row.payload != payload
+                or row.digest != digest
+                or row.decision_id != body.decision_id
+            ):
                 raise Conflict
             expire(row)
             return view(row)

@@ -34,6 +34,8 @@ Key = Annotated[
 def accept(body: Submission, repo: Records, deps: Deps, response: Response, key: Key) -> Job:
     try:
         job = submit(repo, deps, body, key)
+    except NotFound:
+        raise HTTPException(404) from None
     except (ConfirmationRequired, Conflict):
         raise HTTPException(409) from None
     except (InvalidGraph, Unsupported):

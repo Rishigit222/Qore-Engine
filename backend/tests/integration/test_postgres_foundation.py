@@ -127,15 +127,17 @@ def test_alembic_baseline_and_reversible_migration(
         assert tuple(row) == (UUID(int=0), UUID(int=0), json.loads(doc), {})
     command.check(config)
     with database.engine.connect() as connection:
-        assert MigrationContext.configure(connection).get_current_revision() == "0009_jobs"
+        assert MigrationContext.configure(connection).get_current_revision() == "0011_memory"
         assert sorted(inspect(connection).get_table_names()) == [
             "alembic_version",
             "qx_accounts",
             "qx_benchmarks",
             "qx_confirmations",
+            "qx_decisions",
             "qx_executions",
             "qx_features",
             "qx_jobs",
+            "qx_learning_grants",
             "qx_problems",
             "qx_router_models",
             "qx_sessions",
@@ -145,7 +147,7 @@ def test_alembic_baseline_and_reversible_migration(
         assert MigrationContext.configure(connection).get_current_revision() is None
     command.upgrade(config, "head")
     with database.engine.connect() as connection:
-        assert MigrationContext.configure(connection).get_current_revision() == "0009_jobs"
+        assert MigrationContext.configure(connection).get_current_revision() == "0011_memory"
 
 
 def test_real_connection_and_session(database: Database) -> None:
@@ -353,7 +355,7 @@ def test_tenant_isolation(
         command.downgrade(config, "0003_features")
     assert exc.value.code == 1
     with database.engine.connect() as conn:
-        assert MigrationContext.configure(conn).get_current_revision() == "0009_jobs"
+        assert MigrationContext.configure(conn).get_current_revision() == "0011_memory"
 
 
 AUTH = "/api/v1/auth"
@@ -729,7 +731,7 @@ def test_router_and_benchmarks(
     from app.repositories.routing import Evidence
     from app.routing import cli
     from app.routing.benchmarks import benchmark
-    from app.routing.learning import MIN_GROUPS, retrain, supported
+    from app.routing.learning import MIN_GROUPS, retrain, retrain_shared, supported
 
     for key, value in settings_environment(postgres_settings).items():
         monkeypatch.setenv(key, value)
@@ -814,6 +816,22 @@ def test_router_and_benchmarks(
             assert route["quantum_suitable"] is enabled
             if enabled:
                 assert route["selected"]["solver_id"] == "pennylane-qaoa"
+                linked = {
+                    **graph_body,
+                    "solver_id": "pennylane-qaoa",
+                    "decision_id": route["decision_id"],
+                }
+                assert (
+                    client.post(
+                        "/api/v1/jobs", json={**linked, "options": {"shots": 1}}
+                    ).status_code
+                    == 409
+                )
+                accepted = client.post("/api/v1/jobs", json=linked)
+                actual = complete(app, client, accepted).json()
+                snapshot = client.get("/api/v1/experiments/" + accepted.json()["job_id"]).json()
+                assert snapshot["quantum_options"] == actual["quantum"]["options"]
+                assert snapshot["execution"] == actual
                 measured = benchmark(repo, registry, UUID(graph_id))
                 assert len(measured) == 1 and measured[0].backend_id == "pennylane.default-qubit"
             else:
@@ -824,6 +842,49 @@ def test_router_and_benchmarks(
             me = client.get(AUTH + "/me").json()
             other = Evidence(Executions(database, UUID(me["tenant_id"]), UUID(me["user_id"])))
             assert other.latest() is None and other.observations() == []
+    recipient = other.repo
+    target = [str(recipient.tenant_id), str(recipient.user_id)]
+    with pytest.raises(PermissionError):
+        retrain_shared(other, tenant, uid)
+    with pytest.raises(PermissionError):
+        store.consent(tenant, uuid4(), allow=True)
+
+    def invoke(login: dict[str, str], action: str, ids: list[str]) -> None:
+        with monkeypatch.context() as patch:
+            patch.setattr(cli, "getpass", lambda: login["password"])
+            patch.setattr(cli, "create_app", lambda: create_app(postgres_settings))
+            patch.setattr(
+                sys,
+                "argv",
+                [
+                    "qx-router",
+                    "--tenant",
+                    login["tenant_id"],
+                    "--username",
+                    login["username"],
+                    action,
+                    *ids,
+                ],
+            )
+            cli.main()
+
+    invoke(owner, "--grant-learning", target)
+    with pytest.raises(PermissionError):
+        retrain_shared(other, tenant, uuid4())
+    invoke(outsider, "--retrain-with", [str(tenant), str(uid)])
+    shared = other.latest()
+    assert shared and shared.grant and shared.grant.user_id == uid
+    assert other.observations() == []
+    with signed_in(app, outsider) as client:
+        assert client.get("/api/v1/experiments").json() == []
+        assert client.get("/api/v1/analytics/benchmarks").json() == []
+    invoke(owner, "--revoke-learning", target)
+    assert other.latest() is None
+    with pytest.raises(SystemExit):
+        invoke(outsider, "--retrain-with", [str(tenant), str(uid)])
+    invoke(owner, "--grant-learning", target)
+    assert other.latest() is None
+    assert store.latest() == newer
 
 
 def test_jobs_api(
@@ -1116,3 +1177,150 @@ def test_evaluation_api(
 
 def raise_timeout() -> None:
     raise TimeoutError
+
+
+def test_experiment_history(
+    postgres_settings: BackendSettings, database: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from unittest.mock import Mock
+    from uuid import uuid4
+
+    from app.repositories.executions import Executions
+    from app.routing.benchmarks import benchmark
+    from app.solvers.classical import CpSat
+    from app.worker import once
+
+    for name, value in settings_environment(postgres_settings).items():
+        monkeypatch.setenv(name, value)
+    command.upgrade(Config("alembic.ini"), "head")
+    tenant = uuid4()
+    owner = make_account(database, tenant)
+    peer = make_account(database, tenant, "peer")
+    outsider = make_account(database, uuid4())
+    app = create_app(postgres_settings)
+    history = "/api/v1/experiments"
+    routing = "/api/v1/analytics/routing"
+    measurements = "/api/v1/analytics/benchmarks"
+    with signed_in(app, owner) as client:
+        user = UUID(client.get(AUTH + "/me").json()["user_id"])
+        for path in (history, routing, measurements):
+            assert client.get(path).json() == []
+        assert client.get(history + "?limit=101").status_code == 422
+        doc = json.loads(Path("examples/classical-feasible.json").read_text())
+        pid = client.post("/api/v1/problems", json=doc).json()["problem_id"]
+        review = {"problem_id": pid, "confirmed": True, "reviewed_problem": doc}
+        assert client.post("/api/v1/compiler/confirm", json=review).status_code == 200
+        choice = client.post("/api/v1/router/decide", json={"problem_id": pid}).json()
+        key = choice["decision_id"]
+        assert client.get(history + "/" + key).json()["decision"] == choice
+        assert client.get(routing).json()[0]["linked_jobs"] == 0
+        body = {"problem_id": pid, "decision_id": key, "solver_id": "ortools-cp-sat"}
+        submit = "/api/v1/jobs"
+        assert client.post(submit, json={**body, "decision_id": str(uuid4())}).status_code == 404
+        headers = {"Idempotency-Key": "experiment-one"}
+        response = client.post(submit, json=body, headers=headers)
+        job = response.json()["job_id"]
+        assert client.get(history + "/" + job).json()["execution"] is None
+        result = complete(app, client, response).json()
+        assert client.post(submit, json=body, headers=headers).json()["job_id"] == job
+        assert (
+            client.post(submit, json={**body, "decision_id": None}, headers=headers).status_code
+            == 409
+        )
+        detail = client.get(history + "/" + job).json()
+        assert detail["execution"] == result and detail["decision"] == choice
+        assert detail["job"]["status"] == "COMPLETED" and detail["job"]["decision_id"] == key
+        assert len(client.get(history).json()) == 2
+        with monkeypatch.context() as patch:
+            patch.setattr(CpSat, "solve", Mock(side_effect=RuntimeError("private exception")))
+            failure = client.post(submit, json=body)
+            complete(app, client, failure, "FAILED")
+            failed = client.get(history + "/" + failure.json()["job_id"])
+            assert (
+                failed.json()["job"]["reason"] == "solver_failure"
+                and "private exception" not in failed.text
+            )
+        other = client.post(submit, json={**body, "solver_id": "exact-enumeration"})
+        assert client.post(other.headers["location"] + "/cancel").status_code == 200 and once(
+            app.state.dependencies
+        )
+        metrics = client.get(routing).json()[0]
+        assert (
+            metrics["decisions"] == 1
+            and metrics["linked_jobs"] == 3
+            and metrics["selected_jobs"] == 2
+        )
+        assert metrics["completed"] == metrics["failed"] == metrics["cancelled"] == 1
+        assert metrics["runtime_pairs"] == 0 and metrics["runtime_mae_seconds"] is None
+        rows = benchmark(
+            Executions(database, tenant, user), app.state.dependencies.solvers, UUID(pid)
+        )
+        benchmarks = client.get(measurements).json()
+        assert len(benchmarks) == 2
+        for group in benchmarks:
+            assert group["observations"] == group["verified"] == 1
+            assert group["mean_runtime_seconds"] == next(
+                r.runtime_seconds for r in rows if r.solver_id == group["solver_id"]
+            )
+        page = client.get(history + "?kind=benchmark&offset=1&limit=1").json()
+        assert len(page) == 1
+        record = client.get(history + "/" + page[0]["experiment_id"]).json()
+        assert record["benchmark"]["batch"] == str(rows[0].batch)
+        assert record["execution"]["execution_id"] == record["experiment_id"]
+        assert client.get(history + "?problem_id=" + str(uuid4())).json() == []
+        assert len(client.get(history + "?problem_id=" + pid).json()) == 6
+
+        # Synthetic forecast fixture only. Compare to an actual worker execution.
+        from app.repositories.experiments import Memory
+        from app.schemas.quantum import Options
+        from app.schemas.routing import Decision
+
+        synthetic = Decision.model_validate_json(json.dumps(choice))
+        assert synthetic.selected
+        for same_version in (True, False):
+            pick = synthetic.selected
+            forecast = pick.prediction.model_copy(update={"runtime_seconds": 0.123})
+            offer = pick.model_copy(
+                update={
+                    "prediction": forecast,
+                    "solver_version": pick.solver_version if same_version else "other",
+                }
+            )
+            trial = synthetic.model_copy(
+                update={
+                    "decision_id": uuid4(),
+                    "selected": offer,
+                    "strategy": "lightgbm",
+                    "model_version": uuid4(),
+                }
+            )
+            Memory(Executions(database, tenant, user)).remember(trial, Options())
+            job_response = client.post(submit, json={**body, "decision_id": str(trial.decision_id)})
+            actual = complete(app, client, job_response).json()
+            group = next(
+                g
+                for g in client.get(routing).json()
+                if g["model_version"] == str(trial.model_version)
+            )
+            if same_version:
+                assert group["runtime_pairs"] == 1
+                assert group["runtime_mae_seconds"] == pytest.approx(
+                    abs(actual["elapsed_seconds"] - 0.123)
+                )
+            else:
+                assert group["runtime_pairs"] == 0 and group["runtime_mae_seconds"] is None
+
+        second = client.post("/api/v1/problems", json=doc).json()["problem_id"]
+        client.post("/api/v1/compiler/confirm", json={**review, "problem_id": second})
+        assert client.post(submit, json={**body, "problem_id": second}).status_code == 409
+    with signed_in(create_app(postgres_settings), owner) as client:
+        assert client.get(history + "/" + job).json() == detail
+    for account in (peer, outsider):
+        with signed_in(app, account) as client:
+            for path in (history, routing, measurements):
+                assert client.get(path).json() == []
+            for identifier in (key, job, record["experiment_id"]):
+                assert client.get(history + "/" + identifier).status_code == 404
+            if account == peer:
+                assert client.post("/api/v1/compiler/confirm", json=review).status_code == 200
+                assert client.post(submit, json=body).status_code == 404

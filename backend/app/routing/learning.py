@@ -141,6 +141,18 @@ def retrain(store: Evidence) -> Artifact | None:
     return artifact
 
 
+def retrain_shared(store: Evidence, tenant: UUID, user: UUID) -> Artifact | None:
+    deadline = monotonic() + 30
+    local = store.observations()
+    with store.shared_training(tenant, user) as (grant, rows):
+        model = train(local + rows, deadline)
+        if model is None:
+            return None
+        model = model.model_copy(update={"grant": grant})
+        store.save(model)
+        return model
+
+
 def rank(model: Artifact, items: list[Candidate], features: list[float]) -> list[Candidate] | None:
     if (
         model.model_score <= model.baseline_score

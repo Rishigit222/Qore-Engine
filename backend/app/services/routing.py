@@ -1,5 +1,8 @@
+from uuid import uuid4
+
 from app.compiler.confirmation import fingerprint
 from app.repositories.executions import Executions
+from app.repositories.experiments import Memory
 from app.repositories.routing import Evidence
 from app.routing.benchmarks import reviewed
 from app.routing.learning import rank
@@ -32,7 +35,8 @@ def decide(repo: Executions, registry: SolverRegistry, request: RouteRequest) ->
                     )
         except (ValueError, ImportError, KeyError, RuntimeError, OSError):
             explanation += " Model unavailable or incompatible."
-    return Decision(
+    decision = Decision(
+        decision_id=uuid4(),
         problem_id=doc.problem_id,
         problem_digest=fingerprint(doc),
         strategy="lightgbm" if model_version else "rule_based",
@@ -47,3 +51,8 @@ def decide(repo: Executions, registry: SolverRegistry, request: RouteRequest) ->
             for item in items
         ),
     )
+    options = request.quantum_options
+    if "seed" not in options.model_fields_set and doc.metadata.seed is not None:
+        options = options.model_copy(update={"seed": doc.metadata.seed % 2**32})
+    Memory(repo).remember(decision, options)
+    return decision
