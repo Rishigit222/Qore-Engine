@@ -1,10 +1,51 @@
-# Phase 2 — QX-IR 1.0.0
+# Phase 2 — QX-IR 1.0.0 and 1.1.0
 
-The canonical app stores problems without executing them. Run Alembic upgrade head
-before serving. Revision 0002_problems creates a UUID primary key and a JSONB
-document containing the schema version. Downgrading drops the table and its data.
-Use a disposable test database only. The HTTP API has no authentication or tenant
-isolation yet. Keep it private and avoid secrets in metadata or references.
+## Deployment and existing data
+
+Stop old application instances before migrating. Back up the database and run
+`uv run alembic upgrade head` from backend with the database environment set.
+Do not run older unscoped binaries against the migrated database.
+
+Revision 0004_tenants assigns existing problems and feature rows to the reserved
+legacy scope `00000000-0000-0000-0000-000000000000`. Historical records do not
+identify owners. No assignment to a real customer is inferred. Both tenant
+columns are required without a database default. A composite foreign key
+ensures every feature belongs to a problem in the same tenant. Downgrade
+to 0003_features is blocked for nonlegacy ownership or non-1.0.0 documents.
+Do not downgrade further on a populated database.
+
+Set QX_TENANT_ID to a UUID on the backend. Local and test use the legacy
+scope when unset. Staging and production return 503 for problem routes
+without a configured scope. Compose is local only. Tenant scope comes from
+the server. A tenant_id in a request body is rejected and client headers
+cannot select the tenant. Other tenants' IDs return 404 and list pagination
+applies after filtering. This is application-level scoping without database
+row-level security or user authentication. Anyone reaching the instance
+shares its scope. Keep access private.
+
+## Cloud placement 1.1.0
+
+POST the [cloud example](../backend/examples/cloud-problem.json) from backend.
+
+```sh
+curl -H 'Content-Type: application/json' --data @examples/cloud-problem.json \
+  http://localhost:8000/api/v1/problems
+```
+
+The 201 response includes the submitted normalized fields and a server-assigned
+problem_id. GET by ID and list return the stored version. The schema_version
+discriminator selects either the original six families in 1.0.0 or optimization
+and constraint satisfaction with required placement in 1.1.0. The latter embeds
+workloads, resources and explicit affinity rules with the [placement units and
+bounds](features.md). Region or capacity shortfalls are valid inputs. The API
+does not infer prices, assignments or relationships between placement names
+and linear variables. It does not solve or certify feasibility.
+
+POST /api/v1/compiler/validate accepts either creation format. Existing natural
+language parsing still produces 1.0.0. The versioned response schema is in
+[examples/qx-ir.schema.json](../backend/examples/qx-ir.schema.json).
+
+## Original 1.0.0 examples
 
 ## POST /api/v1/problems
 

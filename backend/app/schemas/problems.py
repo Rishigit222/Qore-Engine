@@ -152,8 +152,7 @@ class Scientific(IR):
     tolerance: float = Field(gt=0)
 
 
-class ProblemCreate(IR):
-    schema_version: Literal["1.0.0"]
+class ProblemFields(IR):
     problem: Optimization | Satisfaction | Schedule | Graph | Search | Scientific = Field(
         discriminator="kind"
     )
@@ -186,6 +185,10 @@ class ProblemCreate(IR):
         if isinstance(self.problem, Search) and self.problem.transitions_data not in inputs:
             raise ValueError("Missing transition data")
         return self
+
+
+class ProblemCreate(ProblemFields):
+    schema_version: Literal["1.0.0"]
 
 
 class QXProblem(ProblemCreate):

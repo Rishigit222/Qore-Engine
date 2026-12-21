@@ -88,3 +88,32 @@ def test_production_disables_docs(backend_settings: BackendSettings) -> None:
         assert client.get("/docs").status_code == 404
         assert client.get("/openapi.json").status_code == 404
         assert client.get("/health").status_code == 200
+
+
+def test_versioned_contract(backend_settings: BackendSettings) -> None:
+    from pathlib import Path
+
+    with TestClient(create_app(backend_settings)) as client:
+        schema = client.get("/openapi.json").json()
+        post = schema["paths"]["/api/v1/problems"]["post"]
+        for shape in (post["requestBody"], post["responses"]["201"]):
+            discriminator = shape["content"]["application/json"]["schema"]["discriminator"]
+            assert discriminator["propertyName"] == "schema_version"
+            assert set(discriminator["mapping"]) == {"1.0.0", "1.1.0"}
+        assert "placement" in schema["components"]["schemas"]["CloudCreate"]["required"]
+        body = json.loads(Path("examples/cloud-problem.json").read_text())
+        response = client.post("/api/v1/compiler/validate", json=body)
+        assert response.status_code == 200 and response.json()["placement"] == body["placement"]
+
+
+def test_production_missing_tenant(backend_settings: BackendSettings) -> None:
+    settings = BackendSettings.model_validate(
+        {
+            **backend_settings.model_dump(),
+            "environment": "production",
+            "db_sslmode": "verify-full",
+            "tenant_id": None,
+        }
+    )
+    with TestClient(create_app(settings)) as client:
+        assert client.get("/api/v1/problems").status_code == 503

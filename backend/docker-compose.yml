@@ -3,6 +3,7 @@ name: project-qx
 
 x-backend-env: &backend-env
   QX_ENVIRONMENT: ${QX_ENVIRONMENT:-local}
+  QX_TENANT_ID: ${QX_TENANT_ID:-00000000-0000-0000-0000-000000000000}
   QX_LOG_LEVEL: ${QX_LOG_LEVEL:-INFO}
   QX_DB_HOST: postgres
   QX_DB_PORT: "5432"

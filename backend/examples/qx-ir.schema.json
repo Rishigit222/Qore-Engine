@@ -1,5 +1,123 @@
 {
   "$defs": {
+    "Affinity": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "affinity",
+            "anti_affinity"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "left": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "pattern": "^[^\\x00]+$",
+          "title": "Left",
+          "type": "string"
+        },
+        "right": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "pattern": "^[^\\x00]+$",
+          "title": "Right",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "left",
+        "right"
+      ],
+      "title": "Affinity",
+      "type": "object"
+    },
+    "CloudProblem": {
+      "additionalProperties": false,
+      "properties": {
+        "problem": {
+          "discriminator": {
+            "mapping": {
+              "constraint_satisfaction": "#/$defs/Satisfaction",
+              "optimization": "#/$defs/Optimization"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Optimization"
+            },
+            {
+              "$ref": "#/$defs/Satisfaction"
+            }
+          ],
+          "title": "Problem"
+        },
+        "metadata": {
+          "$ref": "#/$defs/ProblemMetadata"
+        },
+        "policy": {
+          "$ref": "#/$defs/ComputePolicy"
+        },
+        "variables": {
+          "items": {
+            "$ref": "#/$defs/DecisionVariable"
+          },
+          "title": "Variables",
+          "type": "array"
+        },
+        "objective": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProblemObjective"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "constraints": {
+          "items": {
+            "$ref": "#/$defs/ProblemConstraint"
+          },
+          "title": "Constraints",
+          "type": "array"
+        },
+        "data": {
+          "items": {
+            "$ref": "#/$defs/ProblemData"
+          },
+          "title": "Data",
+          "type": "array"
+        },
+        "schema_version": {
+          "const": "1.1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "placement": {
+          "$ref": "#/$defs/Placement"
+        },
+        "problem_id": {
+          "format": "uuid",
+          "title": "Problem Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "problem",
+        "metadata",
+        "policy",
+        "schema_version",
+        "placement",
+        "problem_id"
+      ],
+      "title": "CloudProblem",
+      "type": "object"
+    },
     "ComputePolicy": {
       "additionalProperties": false,
       "properties": {
@@ -190,6 +308,44 @@
       "title": "Optimization",
       "type": "object"
     },
+    "Placement": {
+      "additionalProperties": false,
+      "properties": {
+        "workloads": {
+          "items": {
+            "$ref": "#/$defs/Workload"
+          },
+          "maxItems": 1000,
+          "minItems": 1,
+          "title": "Workloads",
+          "type": "array"
+        },
+        "resources": {
+          "items": {
+            "$ref": "#/$defs/Resource"
+          },
+          "maxItems": 1000,
+          "minItems": 1,
+          "title": "Resources",
+          "type": "array"
+        },
+        "affinities": {
+          "items": {
+            "$ref": "#/$defs/Affinity"
+          },
+          "maxItems": 5000,
+          "title": "Affinities",
+          "type": "array"
+        }
+      },
+      "required": [
+        "workloads",
+        "resources",
+        "affinities"
+      ],
+      "title": "Placement",
+      "type": "object"
+    },
     "ProblemConstraint": {
       "additionalProperties": false,
       "properties": {
@@ -370,6 +526,141 @@
       "title": "ProblemObjective",
       "type": "object"
     },
+    "QXProblem": {
+      "additionalProperties": false,
+      "properties": {
+        "problem": {
+          "discriminator": {
+            "mapping": {
+              "constraint_satisfaction": "#/$defs/Satisfaction",
+              "graph": "#/$defs/Graph",
+              "optimization": "#/$defs/Optimization",
+              "scheduling": "#/$defs/Schedule",
+              "scientific": "#/$defs/Scientific",
+              "search": "#/$defs/Search"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Optimization"
+            },
+            {
+              "$ref": "#/$defs/Satisfaction"
+            },
+            {
+              "$ref": "#/$defs/Schedule"
+            },
+            {
+              "$ref": "#/$defs/Graph"
+            },
+            {
+              "$ref": "#/$defs/Search"
+            },
+            {
+              "$ref": "#/$defs/Scientific"
+            }
+          ],
+          "title": "Problem"
+        },
+        "metadata": {
+          "$ref": "#/$defs/ProblemMetadata"
+        },
+        "policy": {
+          "$ref": "#/$defs/ComputePolicy"
+        },
+        "variables": {
+          "items": {
+            "$ref": "#/$defs/DecisionVariable"
+          },
+          "title": "Variables",
+          "type": "array"
+        },
+        "objective": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProblemObjective"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "constraints": {
+          "items": {
+            "$ref": "#/$defs/ProblemConstraint"
+          },
+          "title": "Constraints",
+          "type": "array"
+        },
+        "data": {
+          "items": {
+            "$ref": "#/$defs/ProblemData"
+          },
+          "title": "Data",
+          "type": "array"
+        },
+        "schema_version": {
+          "const": "1.0.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "problem_id": {
+          "format": "uuid",
+          "title": "Problem Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "problem",
+        "metadata",
+        "policy",
+        "schema_version",
+        "problem_id"
+      ],
+      "title": "QXProblem",
+      "type": "object"
+    },
+    "Resource": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "pattern": "^[^\\x00]+$",
+          "title": "Name",
+          "type": "string"
+        },
+        "cpu_millicores": {
+          "exclusiveMinimum": 0,
+          "maximum": 1000000000000,
+          "title": "Cpu Millicores",
+          "type": "integer"
+        },
+        "memory_mib": {
+          "exclusiveMinimum": 0,
+          "maximum": 1000000000000,
+          "title": "Memory Mib",
+          "type": "integer"
+        },
+        "region": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "pattern": "^[^\\x00]+$",
+          "title": "Region",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "cpu_millicores",
+        "memory_mib",
+        "region"
+      ],
+      "title": "Resource",
+      "type": "object"
+    },
     "Satisfaction": {
       "additionalProperties": false,
       "properties": {
@@ -538,100 +829,65 @@
       ],
       "title": "Task",
       "type": "object"
+    },
+    "Workload": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "pattern": "^[^\\x00]+$",
+          "title": "Name",
+          "type": "string"
+        },
+        "cpu_millicores": {
+          "exclusiveMinimum": 0,
+          "maximum": 1000000000000,
+          "title": "Cpu Millicores",
+          "type": "integer"
+        },
+        "memory_mib": {
+          "exclusiveMinimum": 0,
+          "maximum": 1000000000000,
+          "title": "Memory Mib",
+          "type": "integer"
+        },
+        "allowed_regions": {
+          "items": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "pattern": "^[^\\x00]+$",
+            "type": "string"
+          },
+          "maxItems": 100,
+          "minItems": 1,
+          "title": "Allowed Regions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "cpu_millicores",
+        "memory_mib",
+        "allowed_regions"
+      ],
+      "title": "Workload",
+      "type": "object"
     }
   },
-  "additionalProperties": false,
-  "properties": {
-    "schema_version": {
-      "const": "1.0.0",
-      "title": "Schema Version",
-      "type": "string"
+  "discriminator": {
+    "mapping": {
+      "1.0.0": "#/$defs/QXProblem",
+      "1.1.0": "#/$defs/CloudProblem"
     },
-    "problem": {
-      "discriminator": {
-        "mapping": {
-          "constraint_satisfaction": "#/$defs/Satisfaction",
-          "graph": "#/$defs/Graph",
-          "optimization": "#/$defs/Optimization",
-          "scheduling": "#/$defs/Schedule",
-          "scientific": "#/$defs/Scientific",
-          "search": "#/$defs/Search"
-        },
-        "propertyName": "kind"
-      },
-      "oneOf": [
-        {
-          "$ref": "#/$defs/Optimization"
-        },
-        {
-          "$ref": "#/$defs/Satisfaction"
-        },
-        {
-          "$ref": "#/$defs/Schedule"
-        },
-        {
-          "$ref": "#/$defs/Graph"
-        },
-        {
-          "$ref": "#/$defs/Search"
-        },
-        {
-          "$ref": "#/$defs/Scientific"
-        }
-      ],
-      "title": "Problem"
-    },
-    "metadata": {
-      "$ref": "#/$defs/ProblemMetadata"
-    },
-    "policy": {
-      "$ref": "#/$defs/ComputePolicy"
-    },
-    "variables": {
-      "items": {
-        "$ref": "#/$defs/DecisionVariable"
-      },
-      "title": "Variables",
-      "type": "array"
-    },
-    "objective": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/ProblemObjective"
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "default": null
-    },
-    "constraints": {
-      "items": {
-        "$ref": "#/$defs/ProblemConstraint"
-      },
-      "title": "Constraints",
-      "type": "array"
-    },
-    "data": {
-      "items": {
-        "$ref": "#/$defs/ProblemData"
-      },
-      "title": "Data",
-      "type": "array"
-    },
-    "problem_id": {
-      "format": "uuid",
-      "title": "Problem Id",
-      "type": "string"
-    }
+    "propertyName": "schema_version"
   },
-  "required": [
-    "schema_version",
-    "problem",
-    "metadata",
-    "policy",
-    "problem_id"
-  ],
-  "title": "QXProblem",
-  "type": "object"
+  "oneOf": [
+    {
+      "$ref": "#/$defs/QXProblem"
+    },
+    {
+      "$ref": "#/$defs/CloudProblem"
+    }
+  ]
 }

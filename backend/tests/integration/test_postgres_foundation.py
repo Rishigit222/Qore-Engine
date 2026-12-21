@@ -90,10 +90,37 @@ def test_alembic_baseline_and_reversible_migration(
 ) -> None:
     for key, value in settings_environment(postgres_settings).items():
         monkeypatch.setenv(key, value)
+    from uuid import UUID, uuid4
+
     config = Config("alembic.ini")
+    command.upgrade(config, "0003_features")
+    key_id = uuid4()
+    doc = Path("examples/problem.json").read_text()
+    with database.engine.begin() as conn:
+        conn.execute(
+            text("INSERT INTO qx_problems(id,document) VALUES (:id,:doc)"),
+            {"id": key_id, "doc": doc},
+        )
+        conn.execute(
+            text(
+                "INSERT INTO qx_features(problem_id,schema_version,input_digest,vector) "
+                "VALUES (:id,'1.0.0','old','{}')"
+            ),
+            {"id": key_id},
+        )
     command.upgrade(config, "head")
+    with database.engine.connect() as conn:
+        row = conn.execute(
+            text(
+                "SELECT p.tenant_id,f.tenant_id,p.document,f.vector "
+                "FROM qx_problems p JOIN qx_features f ON p.id=f.problem_id WHERE p.id=:id"
+            ),
+            {"id": key_id},
+        ).one()
+        assert tuple(row) == (UUID(int=0), UUID(int=0), json.loads(doc), {})
+    command.check(config)
     with database.engine.connect() as connection:
-        assert MigrationContext.configure(connection).get_current_revision() == "0003_features"
+        assert MigrationContext.configure(connection).get_current_revision() == "0004_tenants"
         assert sorted(inspect(connection).get_table_names()) == [
             "alembic_version",
             "qx_features",
@@ -104,7 +131,7 @@ def test_alembic_baseline_and_reversible_migration(
         assert MigrationContext.configure(connection).get_current_revision() is None
     command.upgrade(config, "head")
     with database.engine.connect() as connection:
-        assert MigrationContext.configure(connection).get_current_revision() == "0003_features"
+        assert MigrationContext.configure(connection).get_current_revision() == "0004_tenants"
 
 
 def test_real_connection_and_session(database: Database) -> None:
@@ -258,3 +285,57 @@ def test_problem_api(
         ).all()
         assert len(rows) == 2
         assert (result, placement) in rows and (basic, None) in rows
+
+
+def test_tenant_isolation(
+    postgres_settings: BackendSettings, database: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from uuid import uuid4
+
+    from sqlalchemy.exc import IntegrityError
+
+    for key, value in settings_environment(postgres_settings).items():
+        monkeypatch.setenv(key, value)
+    config = Config("alembic.ini")
+    command.upgrade(config, "head")
+    a, b = uuid4(), uuid4()
+    first = create_app(postgres_settings.model_copy(update={"tenant_id": a}))
+    second = create_app(postgres_settings.model_copy(update={"tenant_id": b}))
+    path = "/api/v1/problems"
+    data = json.loads(Path("examples/cloud-problem.json").read_text())
+    with TestClient(first) as owner, TestClient(second) as other:
+        assert owner.post(path, json={**data, "tenant_id": str(b)}).status_code == 422
+        created = owner.post(path, json=data)
+        assert created.status_code == 201
+        item = created.json()
+        url = path + "/" + item["problem_id"]
+        assert owner.get(url).json() == item
+        assert owner.get(path).json() == [item]
+        assert other.get(path).json() == []
+        assert other.get(url, headers={"X-Tenant-ID": str(a)}).status_code == 404
+        assert other.post(url + "/features").status_code == 404
+        result = owner.post(url + "/features").json()
+        assert result["cloud"]["workload_count"] == 2
+        assert owner.post(url + "/features", json=data["placement"]).json() == result
+        assert other.post(path, json=data).status_code == 201
+        assert owner.get(path).json() == [item]
+    with database.engine.connect() as conn:
+        feature = conn.execute(
+            text("SELECT tenant_id,placement FROM qx_features WHERE problem_id=:id"),
+            {"id": item["problem_id"]},
+        ).one()
+        assert tuple(feature) == (a, data["placement"])
+    with pytest.raises(IntegrityError) as caught, database.engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO qx_features(tenant_id,problem_id,schema_version,input_digest,vector) "
+                "VALUES (:tenant,:id,'1.0.0','wrong','{}')"
+            ),
+            {"tenant": b, "id": item["problem_id"]},
+        )
+    assert getattr(caught.value.orig, "sqlstate", None) == "23503"
+    with pytest.raises(SystemExit) as exc:
+        command.downgrade(config, "0003_features")
+    assert exc.value.code == 1
+    with database.engine.connect() as conn:
+        assert MigrationContext.configure(conn).get_current_revision() == "0004_tenants"

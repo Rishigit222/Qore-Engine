@@ -3,6 +3,7 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from importlib.metadata import version
+from uuid import UUID
 
 from fastapi import FastAPI
 from sqlalchemy.exc import OperationalError, TimeoutError
@@ -59,7 +60,14 @@ def create_app(settings: BackendSettings | None = None) -> FastAPI:
         redirect_slashes=False,
         responses={500: {"model": ErrorEnvelope, "description": "Internal server error"}},
     )
-    app.state.dependencies = Dependencies(database=database, system=system)
+    tenant_id = config.tenant_id
+    if tenant_id is None and config.environment in {"local", "test"}:
+        tenant_id = UUID(int=0)
+    app.state.dependencies = Dependencies(
+        database=database,
+        system=system,
+        tenant_id=tenant_id,
+    )
     logger = configure_http_boundary(app, config.log_level)
     app.include_router(router)
     app.add_exception_handler(MissingProblem, problems.missing)

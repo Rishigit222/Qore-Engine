@@ -2,6 +2,7 @@
 
 from pathlib import Path
 from typing import Annotated, Literal, Self
+from uuid import UUID
 
 from pydantic import Field, SecretStr, StringConstraints, field_validator, model_validator
 from sqlalchemy import URL
@@ -14,6 +15,13 @@ SSLMode = Literal["disable", "require", "verify-ca", "verify-full"]
 
 class BackendSettings(Settings):
     """Validate connection details before any service is initialized."""
+
+    tenant_id: UUID | None = None
+
+    @field_validator("tenant_id", mode="before")
+    @classmethod
+    def parse_tenant(cls, value: object) -> object:
+        return UUID(value) if isinstance(value, str) else value
 
     ai_provider: Literal["mock", "bedrock"] = "mock"
     bedrock_model_id: Nonblank | None = None

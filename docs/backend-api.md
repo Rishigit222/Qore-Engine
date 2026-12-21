@@ -1,10 +1,10 @@
-# Project QX v0.4.0 — Phase 2
+# Project QX v0.7.0 — Phase 2 remediation
 
-See [QX-IR and API examples](qx-ir.md). The canonical backend adds POST and GET
-/api/v1/problems and GET /api/v1/problems/{problem_id}. Apply migration
-0002_problems before use. The database now stores problem documents. No solver
-runs. Keep access private until authentication and tenant isolation are added.
-The current PostgreSQL suite has 104 tests including seven database tests.
+See the [specification](QX_SPEC.md), [QX-IR and migration guide](qx-ir.md),
+[compiler](compiler.md) and [feature extraction](features.md).
+Apply 0004_tenants before serving. This release scopes storage per deployment.
+Keep access private pending authentication. No solver runs.
+
 The following Phase 1 notes describe the previous release and setup.
 
 # Backend Foundation API — v1

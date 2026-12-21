@@ -65,3 +65,15 @@ def test_url_preserves_password_metacharacters(backend_settings: BackendSettings
     )
     assert settings.database_url().password == value
     assert value not in str(settings.database_url())
+
+
+def test_tenant_env(monkeypatch: pytest.MonkeyPatch, backend_settings: BackendSettings) -> None:
+    from uuid import uuid4
+
+    tenant = uuid4()
+    values = backend_settings.model_dump(exclude={"tenant_id"})
+    monkeypatch.setenv("QX_TENANT_ID", str(tenant))
+    assert BackendSettings(**values).tenant_id == tenant
+    monkeypatch.setenv("QX_TENANT_ID", "invalid")
+    with pytest.raises(ValidationError):
+        BackendSettings(**values)

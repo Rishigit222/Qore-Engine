@@ -39,7 +39,8 @@ solver or cloud API is involved. The Python entry point is
 
 ## Placement
 
-QX-IR 1.0 has no inventory field. Supply a snapshot explicitly. Without it
+QX-IR 1.1.0 uses embedded placement when no body is provided. An explicit body
+selects a separate snapshot without changing the problem. QX-IR 1.0 has no inventory field. Supply a snapshot explicitly. Without it
 cloud is null. Each workload has a name, requested CPU in integer millicores,
 memory in MiB and a nonempty allowed_regions list. Each resource supplies
 available capacity in the same units and one region. Quantities must be

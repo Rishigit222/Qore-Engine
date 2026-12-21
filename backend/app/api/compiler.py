@@ -14,7 +14,8 @@ from app.compiler.contracts import (
     Result,
 )
 from app.compiler.service import compile_request
-from app.schemas.problems import ProblemCreate
+from app.schemas.documents import CreateDocument
+from qx.api.schemas import ErrorEnvelope
 
 router = APIRouter(prefix="/api/v1/compiler", tags=["compiler"])
 
@@ -47,6 +48,6 @@ def clarify(body: Clarification, model: Model) -> Result:
     return respond(body, model)
 
 
-@router.post("/validate")
-def validate(body: ProblemCreate) -> ProblemCreate:
+@router.post("/validate", responses={422: {"model": ErrorEnvelope}})
+def validate(body: CreateDocument) -> CreateDocument:
     return body

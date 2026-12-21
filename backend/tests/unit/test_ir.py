@@ -120,3 +120,50 @@ def test_bounds(domain: str, valid: bool) -> None:
     doc["variables"].append(var)
     with pytest.raises(ValidationError):
         ProblemCreate.model_validate(doc)
+
+
+def test_cloud_document_roundtrip() -> None:
+    from app.schemas.documents import CloudProblem, stored_document
+    from app.services.features import extract
+
+    doc = json.loads(Path("examples/cloud-problem.json").read_text())
+    value = stored_document.validate_python({**doc, "problem_id": uuid4()})
+    assert isinstance(value, CloudProblem)
+    assert stored_document.validate_json(value.model_dump_json()) == value
+    assert stored_document.json_schema() == json.loads(
+        Path("examples/qx-ir.schema.json").read_text()
+    )
+    cloud = extract(value).cloud
+    assert cloud and cloud.workload_count == 2 and cloud.resource_count == 2
+
+
+@pytest.mark.parametrize(
+    "case", ["missing", "legacy", "duplicate", "negative", "unknown", "family"]
+)
+def test_cloud_validation(case: str) -> None:
+    from pydantic import TypeAdapter
+
+    from app.schemas.documents import CreateDocument
+
+    doc = json.loads(Path("examples/cloud-problem.json").read_text())
+    placement = doc["placement"]
+    if case == "missing":
+        del doc["placement"]
+    elif case == "legacy":
+        doc["schema_version"] = "1.0.0"
+    elif case == "duplicate":
+        placement["resources"] *= 2
+    elif case == "negative":
+        placement["workloads"][0]["cpu_millicores"] = -1
+    elif case == "unknown":
+        placement["affinities"][0]["left"] = "missing"
+    else:
+        doc["problem"] = {
+            "kind": "graph",
+            "operation": "flow",
+            "nodes": ["a"],
+            "edges": [],
+            "directed": True,
+        }
+    with pytest.raises(ValidationError):
+        TypeAdapter(CreateDocument).validate_python(doc)

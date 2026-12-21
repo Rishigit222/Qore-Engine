@@ -3,8 +3,9 @@
 from collections import Counter
 from hashlib import sha256
 
+from app.schemas.documents import CloudProblem, StoredDocument
 from app.schemas.features import CloudFeatures, Features, Placement
-from app.schemas.problems import Graph, QXProblem
+from app.schemas.problems import Graph
 
 
 def cloud_features(data: Placement) -> CloudFeatures:
@@ -32,7 +33,14 @@ def cloud_features(data: Placement) -> CloudFeatures:
     )
 
 
-def extract(problem: QXProblem, placement: Placement | None = None) -> Features:
+def effective_placement(problem: StoredDocument, snapshot: Placement | None) -> Placement | None:
+    if snapshot is None and isinstance(problem, CloudProblem):
+        return problem.placement
+    return snapshot
+
+
+def extract(problem: StoredDocument, placement: Placement | None = None) -> Features:
+    placement = effective_placement(problem, placement)
     n, m = len(problem.variables), len(problem.constraints)
     objective = problem.objective
     terms = len(objective.coefficients) if objective else 0

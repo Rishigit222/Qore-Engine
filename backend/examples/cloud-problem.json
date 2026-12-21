@@ -1,0 +1,84 @@
+{
+  "schema_version": "1.1.0",
+  "problem": {
+    "kind": "optimization"
+  },
+  "metadata": {
+    "title": "Reserve capacity for the API and database"
+  },
+  "variables": [
+    {
+      "name": "workers",
+      "type": "integer",
+      "lower": 0,
+      "upper": 10
+    }
+  ],
+  "objective": {
+    "direction": "minimize",
+    "coefficients": {
+      "workers": 4
+    }
+  },
+  "constraints": [
+    {
+      "name": "capacity",
+      "coefficients": {
+        "workers": 2
+      },
+      "operator": ">=",
+      "rhs": 6
+    }
+  ],
+  "data": [],
+  "policy": {
+    "time_limit_seconds": 30,
+    "budget": 1.5,
+    "currency": "USD",
+    "max_relative_gap": 0.01,
+    "allow_quantum": false,
+    "allow_qpu": false
+  },
+  "placement": {
+    "workloads": [
+      {
+        "name": "api",
+        "cpu_millicores": 1500,
+        "memory_mib": 1024,
+        "allowed_regions": [
+          "east"
+        ]
+      },
+      {
+        "name": "db",
+        "cpu_millicores": 2500,
+        "memory_mib": 3072,
+        "allowed_regions": [
+          "east",
+          "west"
+        ]
+      }
+    ],
+    "resources": [
+      {
+        "name": "a",
+        "cpu_millicores": 2000,
+        "memory_mib": 4096,
+        "region": "east"
+      },
+      {
+        "name": "b",
+        "cpu_millicores": 1000,
+        "memory_mib": 4096,
+        "region": "west"
+      }
+    ],
+    "affinities": [
+      {
+        "kind": "anti_affinity",
+        "left": "api",
+        "right": "db"
+      }
+    ]
+  }
+}
