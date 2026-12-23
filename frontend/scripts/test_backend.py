@@ -1,4 +1,4 @@
-"""Serve a real, disposable authentication backend for Playwright."""
+"""Serve a disposable FastAPI and PostgreSQL backend with a mock AI provider."""
 import os
 import sys
 from pathlib import Path
@@ -32,16 +32,26 @@ def run() -> None:
         QX_DB_USER=os.environ.get("QX_TEST_DB_USER", "tester"),
         QX_DB_PASSWORD=os.environ["QX_TEST_DB_PASSWORD"],
         QX_QUEUE_BACKEND="mock",
+        QX_AI_PROVIDER="mock",
     )
     config = BackendSettings()
     command.upgrade(Config("alembic.ini"), "head")
     db = Database(config)
     try:
-        provision(Accounts(db), Login.model_validate({
-            "tenant_id": os.environ["QX_TEST_TENANT"],
-            "username": "qx.tester",
-            "password": os.environ["QX_TEST_PASSWORD"],
-        }), "operator")
+        for tenant, username, role in [
+            (os.environ["QX_TEST_TENANT"], "qx.tester", "operator"),
+            (os.environ["QX_TEST_TENANT"], "qx.viewer", "viewer"),
+            (os.environ["QX_TEST_OTHER_TENANT"], "qx.other", "operator"),
+        ]:
+            provision(
+                Accounts(db),
+                Login.model_validate({
+                    "tenant_id": tenant,
+                    "username": username,
+                    "password": os.environ["QX_TEST_PASSWORD"],
+                }),
+                role,
+            )
     finally:
         db.dispose()
     uvicorn.run(create_app(config), host="127.0.0.1", port=8112, access_log=False)

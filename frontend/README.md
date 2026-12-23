@@ -1,6 +1,6 @@
-# Project QX frontend · F2
+# Project QX frontend · F3
 
-Login and account details use FastAPI and PostgreSQL. The Overview statistics and jobs remain labeled examples. No solver runs from this UI.
+Login, account details, problem creation, persistence, review, feature extraction and routing recommendations use FastAPI and PostgreSQL. The Overview statistics and jobs remain labeled examples. No solver runs from this UI.
 
 ## Start on Windows
 
@@ -57,9 +57,27 @@ npm.cmd ci
 npm.cmd run dev:https
 ```
 
-Open https://localhost:3000/settings and sign in with the tenant ID, username and password. You should return to Settings. Sign out, then revisit Settings to verify the guard. Press Ctrl+C to stop Next.js and run `docker compose -f ../backend/docker-compose.yml stop` from frontend to stop local services.
+Open https://localhost:3000/problems and sign in with the tenant ID, username and password. You should return to Problems. Sign out, then revisit Problems to verify the guard. Press Ctrl+C to stop Next.js and run `docker compose -f ../backend/docker-compose.yml stop` from frontend to stop local services.
 
-## Try the preview
+## F3 — create and review a problem
+
+1. Open Problems, then New problem.
+2. Try the explicitly illustrative request `Minimize 4 workers`. Click Generate draft. The compiler should ask for missing input.
+3. For this synthetic example, enter time limit `30`, budget `0`, currency `USD`, then provide these two additional clauses, one per line:
+
+   ```text
+   workers is an integer from 0 to 10
+   workers must be at least 3
+   ```
+
+4. Submit clarification. Inspect the provider, assumptions and normalized QX-IR. Local compiler responses are labeled mock. The default provider is the backend's rule-based mock; configured Bedrock requests can incur charges outside the solving budget.
+5. Edit the JSON (for example, change metadata.title). Validate JSON after an edit. The server checks the exact revised document. Validation alone does not certify feasibility.
+6. Review the validated inputs and assumptions, tick the draft acknowledgement and click Save problem. PostgreSQL now contains a tenant-scoped problem. Inspect the server-returned snapshot. Tick the second review checkbox and click Confirm problem. The receipt binds your account to that exact snapshot.
+7. Open problem details. Click Extract features and, after confirmation, Recommend solver. Both are real API responses. Some problem types have no compatible solver. For a structured synthetic placement that supports CP-SAT and exact enumeration, choose Enter QX-IR JSON and paste `backend/examples/classical-feasible.json` from your checkout. The route endpoint produces estimates and recommendations only, even when it selects a solver.
+
+The library uses backend UUID ordering and paginates 20 problems at a time. Viewer accounts may read problems; operators and admins may write. Editing an existing saved problem is not supported by the backend: create a fresh reviewed document. There is no confirmation-status GET endpoint; a fresh page/session may require explicit reconfirmation of the displayed snapshot (idempotent server operation). The frontend does not infer review status. Feature and routing results are loaded on demand and reset on reload. Unsaved drafts live in browser memory only. Compiler assumptions are displayed during creation, and the exact normalized policy and values are in the saved document; the backend does not persist compiler assumptions separately. The JSON editor and browser responses reject unsafe integer values outside JavaScript's exact range. API writes are capped at 2 MiB at the frontend gateway. If a save times out, inspect the library before retrying.
+
+## Themes and Overview preview
 
 - Select sun, moon or monitor in the header. System follows your device. The chosen preference is the only application value in local storage. next-themes applies the class before paint.
 - Open Settings for labeled options. Below 1061 px use the menu button. Escape closes a dialog and restores focus.
@@ -95,16 +113,18 @@ try {
 }
 ```
 
-Install uv with `winget install --id astral-sh.uv -e` if missing. Playwright uses a temporary HTTPS certificate on port 3100 and a real FastAPI instance on port 8112. Only the test queue uses a mock. Use a disposable database. To capture both pages set `$env:QX_SCREENSHOTS = "$HOME\Downloads\QX-F2"` before testing.
+Install uv with `winget install --id astral-sh.uv -e` if missing. Playwright uses a temporary HTTPS certificate on port 3100 and a real FastAPI instance on port 8112. The test queue and AI provider use explicit mocks. Use a disposable database. To capture the login, overview and F3 pages set `$env:QX_SCREENSHOTS = "$HOME\Downloads\QX-F3"` before testing.
 
 ## How the app fits together
 
 - src/app/layout.tsx loads IBM Plex locally. Providers configure next-themes and one TanStack Query client per app instance.
 - Each protected page uses src/components/protected-workspace.tsx to verify the session before rendering. Add new protected paths to the return allowlist in src/lib/auth.ts. The login page is outside the shell.
-- Next.js forwards only login, logout and me to FastAPI. Set server-only QX_API_ORIGIN for a different backend (HTTPS required off loopback). Preserve the original Host and HTTPS scheme behind a trusted proxy. Keep the session in the Secure HttpOnly cookie. Sign-out fetches a fresh CSRF token in memory.
+- Next.js forwards login, logout, me and a narrow allowlist of F3 problem, compiler, feature and routing endpoints to FastAPI. It does not proxy execution, jobs or administrative APIs. Set server-only QX_API_ORIGIN for a different backend (HTTPS required off loopback). Preserve the original Host and HTTPS scheme behind a trusted proxy. Keep the session in the Secure HttpOnly cookie. Every write fetches a fresh CSRF token in memory. The browser never stores tokens in web storage. TanStack Query problem keys include account, tenant and session expiry.
 - src/app/globals.css contains both palettes, the 12-column layout, breakpoint gutters, focus styles and reduced-motion rules. The content area is capped at 1280 px.
 - src/components/ui/button.tsx is an adapted shadcn/ui primitive using Radix Slot. The drawer and dialogs use Radix. Recharts, Three.js, Fiber and Drei are installed for later phases and are not imported by the layout.
 - src/lib/preview.ts holds the fictional records. src/generated/api.ts is the typed backend contract. The default API origin is http://127.0.0.1:8000.
+
+The F3 implementation is under src/components/problems. Its UI uses the generated API types in src/lib/problems. The server gateway rejects unexpected routes, query parameters and cross-origin writes. The existing auth proxy remains separate. No backend model or database migration is required for F3.
 
 ## Refresh the API contract
 

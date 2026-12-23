@@ -5,8 +5,24 @@ export type Account = Omit<Identity, "csrf_token">;
 export type Login = components["schemas"]["Login"];
 
 // Only existing internal workspace pages are valid return destinations.
-export function destination(value: unknown): "/" | "/settings" {
-  return value === "/settings" ? value : "/";
+export const uuidPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export type WorkspacePath =
+  "/" | "/settings" | "/problems" | "/problems/new" | `/problems/${string}`;
+export function destination(value: unknown): WorkspacePath {
+  if (
+    value === "/settings" ||
+    value === "/problems" ||
+    value === "/problems/new"
+  )
+    return value;
+  if (
+    typeof value === "string" &&
+    value.startsWith("/problems/") &&
+    uuidPattern.test(value.slice(10))
+  )
+    return value as WorkspacePath;
+  return "/";
 }
 export function signInPath(path: string) {
   return "/login?next=" + encodeURIComponent(destination(path));

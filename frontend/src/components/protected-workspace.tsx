@@ -1,14 +1,14 @@
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { session } from "@/lib/session";
-import { signInPath } from "@/lib/auth";
+import { signInPath, type WorkspacePath } from "@/lib/auth";
 import { Shell } from "./shell";
 
 export async function ProtectedWorkspace({
   path,
   children,
 }: {
-  path: "/" | "/settings";
+  path: WorkspacePath;
   children: ReactNode;
 }) {
   const result = await session();

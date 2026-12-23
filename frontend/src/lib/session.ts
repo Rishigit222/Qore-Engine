@@ -19,32 +19,50 @@ function origin() {
 }
 
 // Never forward browser-controlled hosts, arbitrary headers or unrelated cookies.
-export async function authRequest(
-  action: "login" | "logout" | "me",
+export async function backendRequest(
+  path: string,
+  method: "GET" | "POST",
   csrf?: string,
   body?: string,
+  timeout = 8000,
+  anonymous = false,
 ) {
   const headers = new Headers();
-  if (action !== "login") {
+  if (!anonymous) {
     const value = (await cookies()).get(cookieName)?.value;
     if (!value || !/^[0-9a-f]{32}\.[A-Za-z0-9_-]{43}$/.test(value))
       return new Response(null, { status: 401 });
     headers.set("cookie", cookieName + "=" + value);
   }
   if (csrf) headers.set("X-QX-CSRF", csrf);
-  if (body) headers.set("Content-Type", "application/json");
+  if (body !== undefined) headers.set("Content-Type", "application/json");
   try {
-    return await fetch(origin() + authPath + action, {
-      method: action === "me" ? "GET" : "POST",
+    return await fetch(origin() + path, {
+      method,
       headers,
       body,
       cache: "no-store",
       redirect: "error",
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(timeout),
     });
   } catch {
     return new Response(null, { status: 503 });
   }
+}
+
+export function authRequest(
+  action: "login" | "logout" | "me",
+  csrf?: string,
+  body?: string,
+) {
+  return backendRequest(
+    authPath + action,
+    action === "me" ? "GET" : "POST",
+    csrf,
+    body,
+    8000,
+    action === "login",
+  );
 }
 
 type Session =
