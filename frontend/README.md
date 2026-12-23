@@ -113,7 +113,7 @@ try {
 }
 ```
 
-Install uv with `winget install --id astral-sh.uv -e` if missing. Playwright uses a temporary HTTPS certificate on port 3100 and a real FastAPI instance on port 8112. The test queue and AI provider use explicit mocks. Use a disposable database. To capture the login, overview and F3 pages set `$env:QX_SCREENSHOTS = "$HOME\Downloads\QX-F3"` before testing.
+Install uv with `winget install --id astral-sh.uv -e` if missing. Playwright uses a temporary HTTPS certificate on port 3100 and a real FastAPI instance on port 8112. The test queue and AI provider use explicit mocks. The disposable server has a higher login rate limit for the combined test suite; production enforcement is unchanged. Use a disposable database. To capture the login, overview and F3 pages set `$env:QX_SCREENSHOTS = "$HOME\Downloads\QX-F3"` before testing.
 
 ## How the app fits together
 

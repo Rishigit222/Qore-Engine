@@ -33,6 +33,9 @@ def run() -> None:
         QX_DB_PASSWORD=os.environ["QX_TEST_DB_PASSWORD"],
         QX_QUEUE_BACKEND="mock",
         QX_AI_PROVIDER="mock",
+        # The shared test tenant deliberately signs in repeatedly in one minute.
+        # Keep real enforcement; leave application and deployment defaults intact.
+        QX_LOGIN_PER_MINUTE="100",
     )
     config = BackendSettings()
     command.upgrade(Config("alembic.ini"), "head")
