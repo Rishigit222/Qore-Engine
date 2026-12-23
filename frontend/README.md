@@ -1,6 +1,6 @@
-# Project QX frontend · F1
+# Project QX frontend · F2
 
-This is the workspace layout preview. Open / for Overview or /settings for Appearance. The Mock data label applies to every account, timestamp, count and job. Static examples exercise the layout without contacting any provider. Filtering and opening a summary affect only the page. Gray navigation labels show where later phases will go. Authentication, live resources, job actions, charts backed by the API and 3D routing are outside F1.
+Login and account details use FastAPI and PostgreSQL. The Overview statistics and jobs remain labeled examples. No solver runs from this UI.
 
 ## Start on Windows
 
@@ -30,15 +30,34 @@ git switch main
 git pull --ff-only origin main
 ```
 
-Install exactly the versions in the lockfile, then start the development server. The .cmd commands avoid PowerShell script execution policy issues.
+Start Docker Desktop with Linux containers. On a fresh installation only, generate a local database password. Keep existing database credentials if you already have a database. Never commit .env.
 
 ```powershell
-Set-Location .\frontend
-npm.cmd ci
-npm.cmd run dev
+Set-Location .\backend
+if (-not (Test-Path .env)) {
+  @("QX_DB_NAME=qx","QX_DB_USER=qx_local","QX_DB_PASSWORD=$([guid]::NewGuid().ToString('N'))") | Set-Content -Encoding ascii .env
+}
+docker compose up -d --build --wait
+Invoke-RestMethod http://127.0.0.1:8000/ready
 ```
 
-Open http://localhost:3000 in your browser. Keep the terminal running. Press Ctrl+C to stop. macOS and Linux can use npm instead of npm.cmd.
+If you have an account, skip provisioning. Otherwise save the printed tenant ID and enter a private 15–256 character password twice when prompted. For a deployment restricted to one tenant use its configured ID.
+
+```powershell
+$tenantId = (New-Guid).Guid
+Write-Host $tenantId
+docker compose exec backend python -m app.provision --tenant-id $tenantId --username rishi --role operator
+```
+
+Install the locked packages and start Next.js. Allow its local development certificate installation for HTTPS. Keep the terminal open.
+
+```powershell
+Set-Location ..\frontend
+npm.cmd ci
+npm.cmd run dev:https
+```
+
+Open https://localhost:3000/settings and sign in with the tenant ID, username and password. You should return to Settings. Sign out, then revisit Settings to verify the guard. Press Ctrl+C to stop Next.js and run `docker compose -f ../backend/docker-compose.yml stop` from frontend to stop local services.
 
 ## Try the preview
 
@@ -57,24 +76,35 @@ npm.cmd run lint
 npm.cmd run typecheck
 npm.cmd run build
 npx.cmd playwright install chromium
-npm.cmd test
+uv sync --directory ..\backend --locked --python 3.12
+if (-not (Get-Command openssl -ErrorAction SilentlyContinue)) {
+  $env:QX_OPENSSL = "C:\Program Files\Git\usr\bin\openssl.exe"
+}
+$env:QX_TEST_DB_PASSWORD = [guid]::NewGuid().ToString("N")
+docker run --rm -d --name qx-auth-test -p 127.0.0.1:55432:5432 -e POSTGRES_DB=qx_test -e POSTGRES_USER=tester -e "POSTGRES_PASSWORD=$env:QX_TEST_DB_PASSWORD" postgres:16
+if ($LASTEXITCODE -ne 0) { throw "Could not start test database" }
+try {
+  do {
+    Start-Sleep 1
+    docker exec qx-auth-test pg_isready -h 127.0.0.1 -U tester -d qx_test
+  } until ($LASTEXITCODE -eq 0)
+  npm.cmd test
+} finally {
+  docker stop qx-auth-test
+  Remove-Item Env:QX_TEST_DB_PASSWORD
+}
 ```
 
-To save the eight overview captures, run the following after building.
-
-```powershell
-$env:QX_SCREENSHOTS = "$HOME\Downloads\QX-F1"
-npm.cmd test -- -g responsive
-Remove-Item Env:QX_SCREENSHOTS
-```
+Install uv with `winget install --id astral-sh.uv -e` if missing. Playwright uses a temporary HTTPS certificate on port 3100 and a real FastAPI instance on port 8112. Only the test queue uses a mock. Use a disposable database. To capture both pages set `$env:QX_SCREENSHOTS = "$HOME\Downloads\QX-F2"` before testing.
 
 ## How the app fits together
 
 - src/app/layout.tsx loads IBM Plex locally. Providers configure next-themes and one TanStack Query client per app instance.
-- src/app/(workspace)/layout.tsx wraps workspace pages in the same shell. A future login route can live outside the group.
+- Each protected page uses src/components/protected-workspace.tsx to verify the session before rendering. Add new protected paths to the return allowlist in src/lib/auth.ts. The login page is outside the shell.
+- Next.js forwards only login, logout and me to FastAPI. Set server-only QX_API_ORIGIN for a different backend (HTTPS required off loopback). Preserve the original Host and HTTPS scheme behind a trusted proxy. Keep the session in the Secure HttpOnly cookie. Sign-out fetches a fresh CSRF token in memory.
 - src/app/globals.css contains both palettes, the 12-column layout, breakpoint gutters, focus styles and reduced-motion rules. The content area is capped at 1280 px.
 - src/components/ui/button.tsx is an adapted shadcn/ui primitive using Radix Slot. The drawer and dialogs use Radix. Recharts, Three.js, Fiber and Drei are installed for later phases and are not imported by the layout.
-- src/lib/preview.ts holds the fictional records. src/generated/api.ts is the typed backend contract. No server secrets or API URL are required to run the preview.
+- src/lib/preview.ts holds the fictional records. src/generated/api.ts is the typed backend contract. The default API origin is http://127.0.0.1:8000.
 
 ## Refresh the API contract
 

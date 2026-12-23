@@ -1,6 +1,6 @@
 # Project QX v0.17.0 — Production infrastructure and security
 
-The [frontend setup guide](frontend/README.md) covers the F1 layout preview and theme tests.
+The [frontend setup guide](frontend/README.md) covers F2 login, protected routes and browser tests.
 
 See the [production runbook](docs/production.md) for roles, limits and AWS setup.
 See the [specification](docs/QX_SPEC.md), [QX-IR and migration guide](docs/qx-ir.md),

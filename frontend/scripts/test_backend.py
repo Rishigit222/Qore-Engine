@@ -1,0 +1,51 @@
+"""Serve a real, disposable authentication backend for Playwright."""
+import os
+import sys
+from pathlib import Path
+
+root = Path(__file__).resolve().parents[2] / "backend"
+os.chdir(root)
+sys.path.insert(0, str(root))
+
+from alembic import command
+from alembic.config import Config
+import uvicorn
+from app.config import BackendSettings
+from app.database.connection import Database
+from app.main import create_app
+from app.repositories.auth import Accounts
+from app.schemas.auth import Login
+from app.services.auth import provision
+
+
+def run() -> None:
+    if not os.environ.get("QX_TEST_DB_PASSWORD"):
+        raise SystemExit("Provide QX_TEST_DB_PASSWORD for the local test database.")
+    for key in list(os.environ):
+        if key.startswith("QX_") and not key.startswith("QX_TEST_"):
+            del os.environ[key]
+    os.environ.update(
+        QX_ENVIRONMENT="test",
+        QX_DB_HOST="127.0.0.1",
+        QX_DB_PORT=os.environ.get("QX_TEST_DB_PORT", "55432"),
+        QX_DB_NAME="qx_test",
+        QX_DB_USER=os.environ.get("QX_TEST_DB_USER", "tester"),
+        QX_DB_PASSWORD=os.environ["QX_TEST_DB_PASSWORD"],
+        QX_QUEUE_BACKEND="mock",
+    )
+    config = BackendSettings()
+    command.upgrade(Config("alembic.ini"), "head")
+    db = Database(config)
+    try:
+        provision(Accounts(db), Login.model_validate({
+            "tenant_id": os.environ["QX_TEST_TENANT"],
+            "username": "qx.tester",
+            "password": os.environ["QX_TEST_PASSWORD"],
+        }), "operator")
+    finally:
+        db.dispose()
+    uvicorn.run(create_app(config), host="127.0.0.1", port=8112, access_log=False)
+
+
+if __name__ == "__main__":
+    run()

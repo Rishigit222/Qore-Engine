@@ -4,6 +4,7 @@
   "description": "Project QX workspace",
   "scripts": {
     "dev": "next dev --webpack",
+    "dev:https": "next dev --webpack --experimental-https --hostname localhost",
     "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint . --max-warnings=0",

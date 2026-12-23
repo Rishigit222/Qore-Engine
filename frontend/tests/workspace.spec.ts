@@ -1,3 +1,7 @@
+import { signIn } from "./helpers";
+test.beforeEach(async ({ page }) => {
+  await signIn(page);
+});
 import { test, expect, type Page } from "@playwright/test";
 
 async function ready(page: Page) {

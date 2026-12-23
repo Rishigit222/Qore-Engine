@@ -1,9 +1,10 @@
+import { ProtectedWorkspace } from "@/components/protected-workspace";
 import { PageHeading } from "@/components/shell";
 import { ThemePicker } from "@/components/theme-picker";
 export const metadata = { title: "Settings" };
 export default function Settings() {
   return (
-    <>
+    <ProtectedWorkspace path="/settings">
       <PageHeading
         title="Settings"
         description="Choose how the workspace looks on this device."
@@ -15,6 +16,6 @@ export default function Settings() {
         </p>
         <ThemePicker expanded />
       </section>
-    </>
+    </ProtectedWorkspace>
   );
 }

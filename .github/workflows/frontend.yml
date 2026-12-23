@@ -34,4 +34,16 @@ jobs:
       - run: npm run format:check && npm run lint && npm run typecheck
       - run: npm run build
       - run: npx playwright install --with-deps chromium
-      - run: npm test
+      - name: Test login against disposable PostgreSQL
+        run: |
+          export QX_TEST_DB_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$QX_TEST_DB_PASSWORD"
+          docker run --rm -d --name qx-auth-test -p 127.0.0.1:55432:5432 \
+            -e POSTGRES_DB=qx_test -e POSTGRES_USER=tester \
+            -e POSTGRES_PASSWORD="$QX_TEST_DB_PASSWORD" postgres:16
+          trap 'docker stop qx-auth-test' EXIT
+          for attempt in {1..30}; do
+            if docker exec qx-auth-test pg_isready -h 127.0.0.1 -U tester -d qx_test; then break; fi
+            sleep 1
+          done
+          npm test

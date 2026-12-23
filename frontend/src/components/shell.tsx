@@ -1,4 +1,6 @@
 "use client";
+import type { Account } from "@/lib/auth";
+import { SessionActions, SessionWatcher } from "./session-actions";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Dialog } from "radix-ui";
@@ -19,7 +21,7 @@ import { useState, type ReactNode } from "react";
 import { Button } from "./ui/button";
 import { ThemePicker } from "./theme-picker";
 
-function Brand() {
+export function Brand() {
   return (
     <div className="brand">
       <svg
@@ -58,7 +60,13 @@ const groups = [
     ],
   },
 ] as const;
-function Navigation({ close }: { close?: () => void }) {
+function Navigation({
+  account,
+  close,
+}: {
+  account: Account;
+  close?: () => void;
+}) {
   const route = usePathname();
   return (
     <div className="navigation">
@@ -77,6 +85,7 @@ function Navigation({ close }: { close?: () => void }) {
             {group.items.map(([name, Icon, href]) =>
               href ? (
                 <Link
+                  prefetch={false}
                   key={name}
                   href={href}
                   aria-current={route === href ? "page" : undefined}
@@ -99,6 +108,7 @@ function Navigation({ close }: { close?: () => void }) {
           </div>
         ))}
         <Link
+          prefetch={false}
           href="/settings"
           onClick={close}
           aria-current={route === "/settings" ? "page" : undefined}
@@ -107,26 +117,27 @@ function Navigation({ close }: { close?: () => void }) {
           Settings
         </Link>
       </nav>
-      <div className="profile">
-        <div className="avatar">DE</div>
-        <div>
-          <strong>Demo engineer</strong>
-          <p>Operator · Sample</p>
-        </div>
-      </div>
+      <SessionActions account={account} />
     </div>
   );
 }
-export function Shell({ children }: { children: ReactNode }) {
+export function Shell({
+  account,
+  children,
+}: {
+  account: Account;
+  children: ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   const route = usePathname();
   return (
     <div className="shell">
+      <SessionWatcher account={account} />
       <a className="skip" href="#main">
         Skip to content
       </a>
       <aside className="rail">
-        <Navigation />
+        <Navigation account={account} />
       </aside>
       <div className="workspace">
         <header className="topbar">
@@ -145,7 +156,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 <Dialog.Overlay className="scrim" />
                 <Dialog.Content aria-describedby={undefined} className="drawer">
                   <Dialog.Title className="sr-only">Navigation</Dialog.Title>
-                  <Navigation close={() => setOpen(false)} />
+                  <Navigation account={account} close={() => setOpen(false)} />
                 </Dialog.Content>
               </Dialog.Portal>
             </Dialog.Root>
@@ -155,10 +166,12 @@ export function Shell({ children }: { children: ReactNode }) {
               <strong>{route === "/settings" ? "Settings" : "Overview"}</strong>
             </div>
             <div className="flex items-center gap-4">
-              <span className="mock">
-                <Database size={16} />
-                Mock data
-              </span>
+              {route === "/" && (
+                <span className="mock">
+                  <Database size={16} />
+                  Mock data
+                </span>
+              )}
               <ThemePicker />
             </div>
           </div>
