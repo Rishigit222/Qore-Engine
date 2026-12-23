@@ -1,9 +1,10 @@
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
+Role = Literal["viewer", "operator", "admin"]
 Username = Annotated[str, Field(strict=True, pattern=r"^[a-zA-Z0-9_.@-]{1,128}$")]
 
 
@@ -15,6 +16,7 @@ class Login(BaseModel):
 
 
 class Identity(BaseModel):
+    role: Role
     model_config = ConfigDict(frozen=True, extra="forbid")
     tenant_id: UUID
     user_id: UUID

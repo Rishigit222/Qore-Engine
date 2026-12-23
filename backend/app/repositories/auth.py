@@ -7,6 +7,7 @@ from sqlalchemy import delete, select
 
 from app.database.connection import Database
 from app.models.auth import Account, LoginSession
+from app.repositories.security import event
 
 
 class Accounts:
@@ -16,6 +17,7 @@ class Accounts:
     def add(self, account: Account) -> None:
         with self.db.session() as db, db.begin():
             db.add(account)
+            event(db, account.tenant_id, account.user_id, "provision", account.role)
 
     def find(self, tenant: UUID, name: str) -> Account | None:
         with self.db.session() as db:
@@ -33,6 +35,7 @@ class Accounts:
                 )
             )
             db.add(session)
+            event(db, session.tenant_id, session.user_id, "login", "success")
 
     def resolve(self, tenant: UUID, digest: str, now: datetime) -> tuple[Account, datetime] | None:
         with self.db.session() as db:
@@ -49,8 +52,13 @@ class Accounts:
             ).one_or_none()
             return (row[0], row[1]) if row else None
 
-    def revoke(self, tenant: UUID, digest: str) -> None:
+    def denied(self, tenant: UUID, user: UUID | None) -> None:
         with self.db.session() as db, db.begin():
+            event(db, tenant, user, "login", "denied")
+
+    def revoke(self, tenant: UUID, digest: str, user: UUID) -> None:
+        with self.db.session() as db, db.begin():
+            event(db, tenant, user, "logout", "revoked")
             db.execute(
                 delete(LoginSession).where(
                     LoginSession.tenant_id == tenant, LoginSession.digest == digest

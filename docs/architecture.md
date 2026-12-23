@@ -1,5 +1,6 @@
-# Project QX v0.16.0 — Experiment memory
+# Project QX v0.17.0 — Production infrastructure and security
 
+See the [production runbook](production.md) for infrastructure, audit and metering.
 See the [specification](QX_SPEC.md), [QX-IR and migration guide](qx-ir.md),
 [compiler](compiler.md) and [feature extraction](features.md).
 Authenticated GET /api/v1/solvers exposes the [solver registry](solvers.md).
@@ -9,7 +10,7 @@ See [routing](routing.md) for solver recommendations and offline benchmarks.
 Compute requests now return HTTP 202. See [jobs and workers](jobs.md) for polling and retries.
 Use [candidate evaluation](evaluations.md) to check objectives and compare assignments.
 See [experiment memory](experiments.md) for linked predictions, observations and consent.
-Apply 0011_memory and follow the [authentication guide](auth.md) to provision
+Apply 0012_security and follow the [authentication guide](auth.md) to provision
 accounts. Problem, compiler and solver routes require authenticated sessions.
 Explicit confirmation is required before each distinct problem can be solved.
 

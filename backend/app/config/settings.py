@@ -25,6 +25,14 @@ class BackendSettings(Settings):
             return None
         return UUID(value) if isinstance(value, str) else value
 
+    login_per_minute: int = Field(10, ge=1, le=10000)
+    requests_per_minute: int = Field(600, ge=1, le=100000)
+    daily_cap_microusd: int = Field(0, ge=0, le=10**12)
+    bedrock_request_microusd: int = Field(0, ge=0, le=10**10)
+    telemetry_enabled: bool = False
+    tls_cert: Path | None = None
+    tls_key: Path | None = None
+    db_iam_region: Nonblank | None = None
     queue_backend: Literal["redis", "sqs", "step_functions", "mock"] = "redis"
     redis_url: SecretStr = SecretStr("redis://127.0.0.1:6379/0")
     queue_region: Nonblank | None = None
@@ -48,7 +56,7 @@ class BackendSettings(Settings):
     db_port: Annotated[int, Field(ge=1, le=65535)] = 5432
     db_name: Nonblank
     db_user: Nonblank
-    db_password: SecretStr = Field(repr=False, min_length=1)
+    db_password: SecretStr | None = Field(default=None, repr=False, min_length=1)
     db_sslmode: SSLMode = "disable"
     db_sslrootcert: Path | None = None
     db_connect_timeout_seconds: Annotated[int, Field(ge=1, le=30)] = 3
@@ -57,7 +65,9 @@ class BackendSettings(Settings):
 
     @field_validator("db_password")
     @classmethod
-    def reject_blank_password(cls, value: SecretStr) -> SecretStr:
+    def reject_blank_password(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is None:
+            return None
         if not value.get_secret_value().strip():
             raise ValueError("Database password must not be blank.")
         return value
@@ -84,6 +94,25 @@ class BackendSettings(Settings):
             raise ValueError("Bedrock requires model ID and region")
         if self.environment in {"staging", "production"} and self.db_sslmode != "verify-full":
             raise ValueError("Staging and production require db_sslmode=verify-full.")
+        if bool(self.db_iam_region) == bool(self.db_password):
+            raise ValueError("Choose one database authentication method")
+        if self.db_iam_region and self.db_sslmode != "verify-full":
+            raise ValueError("IAM requires verify-full")
+        if bool(self.tls_cert) != bool(self.tls_key):
+            raise ValueError("Provide both TLS key and certificate")
+        if self.environment in {"staging", "production"}:
+            if self.queue_backend == "redis" and not self.redis_url.get_secret_value().startswith(
+                "rediss://"
+            ):
+                raise ValueError("Redis TLS required")
+            if self.sqs_url and not self.sqs_url.startswith("https://"):
+                raise ValueError("SQS TLS required")
+            if self.ai_provider == "bedrock" and not (
+                self.bedrock_request_microusd and self.daily_cap_microusd
+            ):
+                raise ValueError("Bedrock requires request and daily budgets")
+            if self.braket_enabled and not self.daily_cap_microusd:
+                raise ValueError("Braket requires daily budget")
         return self
 
     def database_url(self) -> URL:
@@ -91,7 +120,7 @@ class BackendSettings(Settings):
         return URL.create(
             "postgresql+psycopg",
             username=self.db_user,
-            password=self.db_password.get_secret_value(),
+            password=self.db_password.get_secret_value() if self.db_password else None,
             host=self.db_host,
             port=self.db_port,
             database=self.db_name,

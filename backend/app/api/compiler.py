@@ -28,7 +28,10 @@ router = APIRouter(
 )
 
 
-def provider(request: Request) -> Provider:
+def provider(request: Request, user: Current) -> Provider:
+    controls = request.app.state.dependencies.controls
+    if controls.config.ai_provider == "bedrock":
+        controls.meter_model(user.tenant_id, user.user_id)
     return cast(Provider, request.app.state.compiler_provider)
 
 

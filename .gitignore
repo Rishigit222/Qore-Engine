@@ -26,3 +26,11 @@ htmlcov/
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Terraform local inputs and state
+.terraform/
+*.tfstate*
+*.tfvars
+*.tfvars.json
+*.tfplan
+crash.log

@@ -20,7 +20,8 @@ def once(deps: Dependencies) -> bool:
     except ValidationError:
         logging.warning("Rejected malformed job ticket")
     else:
-        process(deps, ticket)
+        with deps.telemetry.span("worker.delivery"):
+            process(deps, ticket)
     deps.queue.ack(delivery)
     return True
 
@@ -37,3 +38,4 @@ def main() -> None:
                 sleep(2)
     finally:
         deps.database.dispose()
+        deps.telemetry.close()

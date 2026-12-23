@@ -42,6 +42,7 @@ def compiler_client(backend_settings: BackendSettings) -> Iterator[TestClient]:
 
     app = create_app(backend_settings)
     user = Identity(
+        role="operator",
         tenant_id=uuid4(),
         user_id=uuid4(),
         username="tester",

@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import DateTime, ForeignKeyConstraint, UniqueConstraint
+from sqlalchemy import CheckConstraint, DateTime, ForeignKeyConstraint, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base
@@ -9,12 +9,16 @@ from app.models.base import Base
 
 class Account(Base):
     __tablename__ = "qx_accounts"
-    __table_args__ = (UniqueConstraint("tenant_id", "username"),)
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "username"),
+        CheckConstraint("role IN ('viewer','operator','admin')", name="account_role"),
+    )
     tenant_id: Mapped[UUID] = mapped_column(primary_key=True)
     user_id: Mapped[UUID] = mapped_column(primary_key=True)
     username: Mapped[str]
     password_hash: Mapped[str]
     active: Mapped[bool]
+    role: Mapped[str] = mapped_column(server_default="viewer")
 
 
 class LoginSession(Base):

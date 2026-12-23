@@ -85,3 +85,18 @@ jobs:
           curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 2 --retry-max-time 60 --max-time 8 http://127.0.0.1:8000/ready | python -c 'import json, sys; d = json.load(sys.stdin); sys.exit(0 if d["status"] == "ready" and d["database"] == "connected" else 1)'
           curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 2 --retry-max-time 60 --max-time 8 http://127.0.0.1:8000/health | python -c 'import json, sys; sys.exit(0 if json.load(sys.stdin)["status"] == "alive" else 1)'
           curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 2 --retry-max-time 60 --max-time 8 http://127.0.0.1:8000/api/v1/system/info | python -c 'import json, sys; sys.exit(0 if json.load(sys.stdin)["api_version"] == "v1" else 1)'
+
+  infrastructure:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/aws
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.12.2
+      - run: terraform fmt -check -recursive
+      - run: terraform init -backend=false -lockfile=readonly
+      - run: terraform validate
+      - run: terraform test

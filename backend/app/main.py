@@ -9,6 +9,7 @@ from sqlalchemy.exc import OperationalError, TimeoutError
 from starlette.concurrency import run_in_threadpool
 
 from app.api import (
+    admin,
     auth,
     classical,
     compiler,
@@ -24,12 +25,14 @@ from app.api.routes import router
 from app.compiler.providers import BedrockProvider, MockProvider
 from app.config import BackendSettings, load_settings
 from app.core.dependencies import Dependencies
-from app.core.errors import service_not_ready_handler
+from app.core.errors import limited_handler, service_not_ready_handler
 from app.core.http import configure_http_boundary, log_lifecycle
 from app.core.queues import make_queue
+from app.core.telemetry import Telemetry, TraceHTTP
 from app.database.connection import Database
 from app.repositories.auth import Accounts
 from app.repositories.health import PostgresHealthRepository
+from app.repositories.security import Controls, Limited
 from app.services.auth import Auth
 from app.services.problems import MissingProblem
 from app.services.system import RuntimeState, SystemService
@@ -46,6 +49,8 @@ def create_app(
     config = settings if settings is not None else load_settings()
     installed_version = version("qx-backend")
     database = Database(config)
+    telemetry = Telemetry(config.telemetry_enabled)
+    controls = Controls(database, config)
     runtime = RuntimeState()
     system = SystemService(
         version=installed_version,
@@ -62,6 +67,7 @@ def create_app(
         try:
             yield
         finally:
+            telemetry.close()
             runtime.started = False
             await run_in_threadpool(database.dispose)
             log_lifecycle(logger, event="application_shutdown", version=installed_version)
@@ -88,9 +94,14 @@ def create_app(
         ),
         database=database,
         system=system,
-        auth=Auth(Accounts(database), config.tenant_id),
+        auth=Auth(Accounts(database), config.tenant_id, controls),
+        controls=controls,
+        telemetry=telemetry,
     )
     logger = configure_http_boundary(app, config.log_level)
+    app.add_middleware(TraceHTTP, telemetry=telemetry)
+    app.add_exception_handler(Limited, limited_handler)
+    app.include_router(admin.router)
     app.include_router(router)
     app.include_router(auth.router)
     app.include_router(solvers.router)

@@ -30,6 +30,7 @@ from app.core.dependencies import get_session
 from app.database.connection import Database
 from app.main import create_app
 from app.repositories.health import PostgresHealthRepository
+from app.schemas.auth import Role
 
 pytestmark = pytest.mark.postgres
 
@@ -81,6 +82,7 @@ def database(postgres_settings: BackendSettings) -> Iterator[Database]:
 
 
 def settings_environment(settings: BackendSettings) -> dict[str, str]:
+    assert settings.db_password
     return {
         "QX_ENVIRONMENT": "test",
         "QX_DB_HOST": settings.db_host,
@@ -127,12 +129,14 @@ def test_alembic_baseline_and_reversible_migration(
         assert tuple(row) == (UUID(int=0), UUID(int=0), json.loads(doc), {})
     command.check(config)
     with database.engine.connect() as connection:
-        assert MigrationContext.configure(connection).get_current_revision() == "0011_memory"
+        assert MigrationContext.configure(connection).get_current_revision() == "0012_security"
         assert sorted(inspect(connection).get_table_names()) == [
             "alembic_version",
             "qx_accounts",
+            "qx_audit",
             "qx_benchmarks",
             "qx_confirmations",
+            "qx_counters",
             "qx_decisions",
             "qx_executions",
             "qx_features",
@@ -147,7 +151,7 @@ def test_alembic_baseline_and_reversible_migration(
         assert MigrationContext.configure(connection).get_current_revision() is None
     command.upgrade(config, "head")
     with database.engine.connect() as connection:
-        assert MigrationContext.configure(connection).get_current_revision() == "0011_memory"
+        assert MigrationContext.configure(connection).get_current_revision() == "0012_security"
 
 
 def test_real_connection_and_session(database: Database) -> None:
@@ -235,6 +239,7 @@ def test_real_http_process_with_postgres(
                     process.kill()
                     process.wait(timeout=5)
     log_text = log_path.read_text(encoding="utf-8")
+    assert postgres_settings.db_password
     assert postgres_settings.db_password.get_secret_value() not in log_text
     entries = [json.loads(line) for line in log_text.splitlines() if line.startswith("{")]
     assert any(item.get("route") == "/ready" and item.get("status_code") == 200 for item in entries)
@@ -355,7 +360,7 @@ def test_tenant_isolation(
         command.downgrade(config, "0003_features")
     assert exc.value.code == 1
     with database.engine.connect() as conn:
-        assert MigrationContext.configure(conn).get_current_revision() == "0011_memory"
+        assert MigrationContext.configure(conn).get_current_revision() == "0012_security"
 
 
 AUTH = "/api/v1/auth"
@@ -363,13 +368,15 @@ HTTPS = "https://testserver"
 LOGIN_HEADER = {"X-QX-CSRF": "login"}
 
 
-def make_account(db: Database, tenant: UUID, username: str = "operator") -> dict[str, str]:
+def make_account(
+    db: Database, tenant: UUID, username: str = "operator", role: Role = "operator"
+) -> dict[str, str]:
     from app.repositories.auth import Accounts
     from app.schemas.auth import Login
     from app.services.auth import provision
 
     data = {"tenant_id": str(tenant), "username": username, "password": secrets.token_urlsafe(32)}
-    provision(Accounts(db), Login.model_validate(data))
+    provision(Accounts(db), Login.model_validate(data), role)
     return data
 
 
@@ -502,6 +509,7 @@ def test_provision_and_login(
     app = create_app(postgres_settings)
     with signed_in(app, data) as client:
         assert client.get(AUTH + "/me").json()["user_id"] == user_id
+        assert client.get(AUTH + "/me").json()["role"] == "viewer"
         old = client.cookies[COOKIE]
         altered = uuid4().hex + old[32:]
         assert (
@@ -996,7 +1004,7 @@ def test_paid_job_lost_response(
         monkeypatch.setenv(name, value)
     command.upgrade(Config("alembic.ini"), "head")
     tenant = uuid4()
-    owner = make_account(database, tenant)
+    owner = make_account(database, tenant, role="admin")
     config = BackendSettings.model_validate(
         {
             **postgres_settings.model_dump(),
@@ -1035,6 +1043,13 @@ def test_paid_job_lost_response(
             == 403
         )
         accepted = client.post(path, json=body, headers=header)
+        assert client.post(path, json=body, headers=header).status_code == 202
+        assert (
+            client.post(
+                path, json=body, headers={"Idempotency-Key": "second-paid-request"}
+            ).status_code
+            == 429
+        )
         assert accepted.status_code == 202
         api.get_device.assert_not_called()
         job_id = accepted.json()["job_id"]
@@ -1324,3 +1339,77 @@ def test_experiment_history(
             if account == peer:
                 assert client.post("/api/v1/compiler/confirm", json=review).status_code == 200
                 assert client.post(submit, json=body).status_code == 404
+
+
+def test_role_controls(
+    postgres_settings: BackendSettings, database: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from uuid import uuid4
+
+    for key, value in settings_environment(postgres_settings).items():
+        monkeypatch.setenv(key, value)
+    command.upgrade(Config("alembic.ini"), "head")
+    tenant = uuid4()
+    viewer = make_account(database, tenant, "reader", "viewer")
+    admin = make_account(database, tenant, "admin", "admin")
+    outsider = make_account(database, uuid4(), "other", "admin")
+    app = create_app(postgres_settings)
+    audit = "/api/v1/admin/audit"
+    usage = "/api/v1/admin/usage"
+    with signed_in(app, viewer) as client:
+        assert client.get(AUTH + "/me").json()["role"] == "viewer"
+        assert client.post("/api/v1/problems", json={}).status_code == 403
+        assert client.get(audit).status_code == 403
+    with signed_in(app, admin) as client:
+        assert client.get(usage).json()["requests"] == 4
+        events = client.get(audit)
+        assert any(e["outcome"] == "denied" for e in events.json())
+        assert viewer["password"] not in events.text
+        with database.engine.begin() as conn:
+            conn.execute(
+                text("update qx_accounts set role='viewer' where tenant_id=:tenant"),
+                {"tenant": tenant},
+            )
+        assert client.get(usage).status_code == 403
+    with signed_in(app, outsider) as client:
+        assert client.get(usage).json()["requests"] == 1
+        assert not any(e["outcome"] == "denied" for e in client.get(audit).json())
+
+
+def test_shared_limits(
+    postgres_settings: BackendSettings, database: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+    from uuid import uuid4
+
+    from app.repositories.security import Controls, Limited
+
+    for key, value in settings_environment(postgres_settings).items():
+        monkeypatch.setenv(key, value)
+    command.upgrade(Config("alembic.ini"), "head")
+    tenant = uuid4()
+    account = make_account(database, tenant)
+    config = postgres_settings.model_copy(
+        update={
+            "requests_per_minute": 1,
+            "login_per_minute": 1,
+            "daily_cap_microusd": 10,
+            "bedrock_request_microusd": 6,
+        }
+    )
+    with signed_in(create_app(config), account) as client:
+        assert client.get(AUTH + "/me").status_code == 200
+        assert client.get(AUTH + "/me").status_code == 429
+    with TestClient(create_app(config), base_url=HTTPS) as peer:
+        assert peer.post(AUTH + "/login", json=account, headers=LOGIN_HEADER).status_code == 429
+
+    def attempt(_: int) -> bool:
+        try:
+            Controls(database, config).meter_model(tenant, uuid4())
+            return True
+        except Limited:
+            return False
+
+    with ThreadPoolExecutor(2) as pool:
+        assert sum(pool.map(attempt, range(2))) == 1
+    assert Controls(database, config).usage(tenant).reserved_microusd == 6

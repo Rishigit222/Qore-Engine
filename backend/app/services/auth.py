@@ -5,13 +5,15 @@ import secrets
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from threading import BoundedSemaphore
+from typing import cast
 from uuid import UUID, uuid4
 
 from pwdlib import PasswordHash
 
 from app.models.auth import Account, LoginSession
 from app.repositories.auth import Accounts
-from app.schemas.auth import Identity, Login
+from app.repositories.security import Controls
+from app.schemas.auth import Identity, Login, Role
 
 LIFETIME = timedelta(hours=8)
 passwords = PasswordHash.recommended()
@@ -27,7 +29,7 @@ class Busy(Exception):
     """Password hashing capacity is exhausted."""
 
 
-def provision(repo: Accounts, login: Login) -> UUID:
+def provision(repo: Accounts, login: Login, role: Role = "viewer") -> UUID:
     user_id = uuid4()
     repo.add(
         Account(
@@ -35,6 +37,7 @@ def provision(repo: Accounts, login: Login) -> UUID:
             tenant_id=login.tenant_id,
             username=login.username,
             active=True,
+            role=role,
             password_hash=passwords.hash(login.password.get_secret_value()),
         )
     )
@@ -50,13 +53,15 @@ def identity(account: Account, cookie: str, expires: datetime) -> Identity:
         tenant_id=account.tenant_id,
         user_id=account.user_id,
         username=account.username,
+        role=cast(Role, account.role),
         expires_at=expires,
         csrf_token=sha256(b"qx-csrf:" + cookie.encode()).hexdigest(),
     )
 
 
 class Auth:
-    def __init__(self, repo: Accounts, pin: UUID | None) -> None:
+    def __init__(self, repo: Accounts, pin: UUID | None, controls: Controls) -> None:
+        self.controls = controls
         self.repo = repo
         self.pin = pin
         self.dummy = passwords.hash(secrets.token_urlsafe(32))
@@ -64,6 +69,7 @@ class Auth:
     def login(self, body: Login) -> tuple[Identity, str]:
         if self.pin is not None and body.tenant_id != self.pin:
             raise Denied
+        self.controls.login(body.tenant_id, body.username)
         account = self.repo.find(body.tenant_id, body.username)
         if not slots.acquire(blocking=False):
             raise Busy
@@ -74,6 +80,7 @@ class Auth:
         finally:
             slots.release()
         if not valid or not account or not account.active:
+            self.repo.denied(body.tenant_id, account.user_id if account else None)
             raise Denied
         cookie = f"{account.tenant_id.hex}.{secrets.token_urlsafe(32)}"
         now = datetime.now(UTC)
@@ -101,4 +108,4 @@ class Auth:
         return identity(row[0], cookie, row[1])
 
     def logout(self, user: Identity, cookie: str) -> None:
-        self.repo.revoke(user.tenant_id, digest(cookie))
+        self.repo.revoke(user.tenant_id, digest(cookie), user.user_id)

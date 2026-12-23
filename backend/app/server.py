@@ -34,9 +34,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("QX backend configuration invalid. Check required QX_DB_* settings.", file=sys.stderr)
         return 2
 
+    if settings.environment in {"staging", "production"} and not settings.tls_cert:
+        print("HTTPS certificate and key required", file=sys.stderr)
+        return 2
     uvicorn.run(
         create_app(settings),
         host=args.host,
+        ssl_certfile=str(settings.tls_cert) if settings.tls_cert else None,
+        ssl_keyfile=str(settings.tls_key) if settings.tls_key else None,
         port=args.port,
         lifespan="on",
         ws="none",

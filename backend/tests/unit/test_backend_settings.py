@@ -14,6 +14,7 @@ def test_credentials_required() -> None:
 def test_settings_environment_and_secret_redaction(
     backend_settings: BackendSettings, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
+    assert backend_settings.db_password
     value = backend_settings.db_password.get_secret_value()
     dotenv = tmp_path / ".env"
     dotenv.write_text(
@@ -43,6 +44,7 @@ def test_verified_tls_required(backend_settings: BackendSettings, environment: s
     with pytest.raises(ValidationError, match="verify-full"):
         BackendSettings.model_validate(values)
     values["db_sslmode"] = "verify-full"
+    values["redis_url"] = "rediss://localhost"
     validated = BackendSettings.model_validate(values)
     assert validated.db_sslmode == "verify-full"
 
@@ -59,6 +61,7 @@ def test_blank_password_and_invalid_timeout_rejected(backend_settings: BackendSe
 
 
 def test_url_preserves_password_metacharacters(backend_settings: BackendSettings) -> None:
+    assert backend_settings.db_password
     value = backend_settings.db_password.get_secret_value() + "@:/%#"
     settings = BackendSettings.model_validate(
         {**backend_settings.model_dump(), "db_password": SecretStr(value)}

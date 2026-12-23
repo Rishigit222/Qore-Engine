@@ -2,8 +2,9 @@
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+from importlib import import_module
 
-from sqlalchemy import Engine, create_engine
+from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import BackendSettings
@@ -34,6 +35,17 @@ class Database:
             echo=False,
             hide_parameters=True,
         )
+        if settings.db_iam_region:
+
+            def token(
+                _dialect: object, _record: object, _args: list[object], params: dict[str, object]
+            ) -> None:
+                client = import_module("boto3").client("rds", region_name=settings.db_iam_region)
+                params["password"] = client.generate_db_auth_token(
+                    DBHostname=settings.db_host, Port=settings.db_port, DBUsername=settings.db_user
+                )
+
+            event.listen(self.engine, "do_connect", token)
         self._session_factory = sessionmaker(self.engine, expire_on_commit=False)
 
     @contextmanager

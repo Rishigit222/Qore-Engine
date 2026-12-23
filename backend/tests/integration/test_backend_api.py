@@ -63,6 +63,8 @@ def test_routes_with_explicit_service_override(
             "/api/v1/auth/login",
             "/api/v1/auth/logout",
             "/api/v1/auth/me",
+            "/api/v1/admin/audit",
+            "/api/v1/admin/usage",
             "/api/v1/compiler/parse",
             "/api/v1/compiler/confirm",
             "/api/v1/compiler/validate",
@@ -100,7 +102,12 @@ def test_routes_with_explicit_service_override(
 
 def test_production_disables_docs(backend_settings: BackendSettings) -> None:
     settings = BackendSettings.model_validate(
-        {**backend_settings.model_dump(), "environment": "production", "db_sslmode": "verify-full"}
+        {
+            **backend_settings.model_dump(),
+            "environment": "production",
+            "redis_url": "rediss://localhost",
+            "db_sslmode": "verify-full",
+        }
     )
     with TestClient(create_app(settings)) as client:
         assert client.get("/docs").status_code == 404
@@ -129,6 +136,7 @@ def test_production_requires_session(backend_settings: BackendSettings) -> None:
         {
             **backend_settings.model_dump(),
             "environment": "production",
+            "redis_url": "rediss://localhost",
             "db_sslmode": "verify-full",
             "tenant_id": None,
         }

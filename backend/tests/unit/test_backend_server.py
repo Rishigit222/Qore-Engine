@@ -24,6 +24,7 @@ def test_runner_passes_validated_options(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, backend_settings: BackendSettings
 ) -> None:
     path = tmp_path / ".env"
+    assert backend_settings.db_password
     path.write_text(
         f"QX_DB_USER={backend_settings.db_user}\nQX_DB_NAME={backend_settings.db_name}\n"
         f"QX_DB_PASSWORD={backend_settings.db_password.get_secret_value()}\n",

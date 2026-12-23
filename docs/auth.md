@@ -8,13 +8,13 @@ variables exported in backend, run:
 ```sh
 uv sync --locked
 uv run alembic upgrade head
-uv run python -m app.provision --tenant-id "$TENANT_ID" --username "$USERNAME"
+uv run python -m app.provision --tenant-id "$TENANT_ID" --username "$USERNAME" --role operator
 ```
 
 TENANT_ID must be the intended organization's UUID. Use a fresh UUID for
 a new organization. Preserve an existing UUID to access its existing data.
 With the developer Compose stack running, the equivalent provisioning command
-is `docker compose exec backend python -m app.provision --tenant-id "$TENANT_ID" --username "$USERNAME"`.
+is `docker compose exec backend python -m app.provision --tenant-id "$TENANT_ID" --username "$USERNAME" --role operator`.
 Enter the password twice at the hidden prompts. No default users or public
 signup exist. Usernames are case-sensitive, 1–128 letters or digits (ASCII),
 periods, underscores, hyphens or @. Passwords are 15–256 characters.
@@ -28,8 +28,8 @@ The migration leaves problem and feature data unchanged.
 QX_TENANT_ID optionally pins the deployment to one UUID. Empty or unset
 permits multiple tenants. The pin never grants access. The all-zero UUID
 is the prior legacy scope. Review ownership before provisioning any account
-there. Everyone in a tenant can access all its problems. There are no roles
-yet. No accounts are derived from old problems or existing settings.
+there. Everyone in a tenant can access all its problems.
+No accounts are derived from old problems or existing settings.
 
 Serve frontend and API on the same HTTPS origin. Terminate TLS at a trusted
 proxy, restrict direct backend access and do not enable cross-origin credential
@@ -88,5 +88,6 @@ with only a digest stored. The tenant prefix is a lookup hint validated by
 the full digest and active account join. Authorization uses the account's
 tenant, never an X-Tenant-ID header. Expired rows are pruned at the next
 successful login for that account. Authentication checks account status on
-each request. Keep the service private until production rate limiting, audit
-and other Phase 12 controls are in place.
+each request, including the current role. The provisioning CLI defaults to
+viewer. Use --role operator for normal computation or --role admin for
+tenant audit, usage and paid jobs. See [production](production.md) before rollout.

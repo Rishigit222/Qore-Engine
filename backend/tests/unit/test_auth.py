@@ -15,7 +15,7 @@ from app.services.auth import Auth, Busy, Denied, slots
 
 def test_pinned_identity() -> None:
     repo = Mock(spec=Accounts)
-    service = Auth(repo, uuid4())
+    service = Auth(repo, uuid4(), Mock())
     tenant = uuid4()
     body = Login.model_validate(
         {"tenant_id": tenant, "username": "user", "password": secrets.token_urlsafe(32)}
@@ -30,7 +30,7 @@ def test_pinned_identity() -> None:
 
 
 def test_hash_capacity() -> None:
-    service = Auth(Mock(spec=Accounts), None)
+    service = Auth(Mock(spec=Accounts), None, Mock())
     body = Login.model_validate(
         {"tenant_id": uuid4(), "username": "user", "password": secrets.token_urlsafe(32)}
     )

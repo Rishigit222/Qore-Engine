@@ -16,7 +16,7 @@ COOKIE = "__Host-qx_session"
 cookie_scheme = APIKeyCookie(name=COOKIE, scheme_name="QXSession", auto_error=False)
 CookieValue = Annotated[str | None, Security(cookie_scheme)]
 ERRORS: dict[int | str, dict[str, Any]] = {
-    code: {"model": ErrorEnvelope} for code in (401, 403, 422, 503)
+    code: {"model": ErrorEnvelope} for code in (401, 403, 422, 429, 503)
 }
 
 
@@ -27,10 +27,22 @@ def auth(request: Request) -> Auth:
 AuthService = Annotated[Auth, Depends(auth)]
 
 
-def current_user(service: AuthService, cookie: CookieValue, response: Response) -> Identity:
+def current_user(
+    request: Request, service: AuthService, cookie: CookieValue, response: Response
+) -> Identity:
     response.headers["Cache-Control"] = "private, no-store"
     try:
-        return service.authenticate(cookie)
+        user = service.authenticate(cookie)
+        route = request.scope["route"].path
+        allowed = ("/admin/" not in route or user.role == "admin") and (
+            request.method == "GET" or user.role != "viewer" or route == "/api/v1/auth/logout"
+        )
+        get_dependencies(request).controls.authorize(
+            user.tenant_id, user.user_id, route, request.method, allowed, request.state.request_id
+        )
+        if not allowed:
+            raise HTTPException(403)
+        return user
     except Denied:
         raise HTTPException(401) from None
 

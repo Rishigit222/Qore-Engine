@@ -90,9 +90,9 @@ GET /api/v1/experiments, /api/v1/experiments/{id}, /api/v1/analytics/routing
   and /api/v1/analytics/benchmarks. Store predictions, observations, failures
   and versions. Require explicit consent for cross-tenant training.
 
-## Separate approval required
+## [Phase 12 production infrastructure and security](production.md)
 
-- 12. Harden authentication, roles, audit, rate limits, secrets, metering and
+Harden authentication, roles, audit, rate limits, secrets, metering and
   cost caps. Add OpenTelemetry, CloudWatch and Terraform for ECS Fargate,
   PostgreSQL, SQS and S3. Require encryption, least privilege and read-only
   access to customer infrastructure.

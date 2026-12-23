@@ -18,6 +18,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--tenant-id", required=True, type=UUID)
     parser.add_argument("--username", required=True)
+    parser.add_argument("--role", choices=["admin", "viewer", "operator"], default="viewer")
     args = parser.parse_args()
     settings = load_settings()
     if settings.tenant_id is not None and settings.tenant_id != args.tenant_id:
@@ -27,8 +28,10 @@ def main() -> None:
         parser.error("Passwords do not match")
     db = Database(settings)
     try:
-        body = Login.model_validate({**vars(args), "password": password})
-        print(provision(Accounts(db), body))
+        body = Login.model_validate(
+            {"username": args.username, "tenant_id": args.tenant_id, "password": password}
+        )
+        print(provision(Accounts(db), body, args.role))
     except ValidationError:
         parser.error("Invalid username or password length")
     except IntegrityError:

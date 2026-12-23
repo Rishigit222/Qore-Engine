@@ -1,5 +1,6 @@
-# Project QX v0.16.0 — Experiment memory
+# Project QX v0.17.0 — Production infrastructure and security
 
+See the [production runbook](production.md) for infrastructure, audit and metering.
 See the [specification](QX_SPEC.md), [QX-IR and migration guide](qx-ir.md),
 [compiler](compiler.md) and [feature extraction](features.md).
 Authenticated GET /api/v1/solvers exposes the [solver registry](solvers.md).
@@ -9,7 +10,7 @@ See [routing](routing.md) for solver recommendations and offline benchmarks.
 Compute requests now return HTTP 202. See [jobs and workers](jobs.md) for polling and retries.
 Use [candidate evaluation](evaluations.md) to check objectives and compare assignments.
 See [experiment memory](experiments.md) for linked predictions, observations and consent.
-Apply 0011_memory and follow the [authentication guide](auth.md) to provision
+Apply 0012_security and follow the [authentication guide](auth.md) to provision
 accounts. Problem, compiler and solver routes require authenticated sessions.
 Explicit confirmation is required before each distinct problem can be solved.
 
@@ -88,7 +89,12 @@ success when PostgreSQL is absent or rejects authentication.
 - `app.core.dependencies` resolves services and request-scoped sessions.
 - `app.models.base` defines declarative metadata; migrations are explicit.
 
-No business tables, operations, AI, quantum, optimization logic or automatic
-cloud actions are implemented. Public production exposure remains out of scope:
-authentication, authorization, rate limits, TLS for HTTP, production ingress
-and hardening are required before protected endpoints are released.
+## Administration
+
+Login and session identity include role. GET /api/v1/admin/usage returns
+the current tenant UTC day, requests, jobs, execution count and elapsed
+seconds, reserved_microusd and daily_cap_microusd. GET /api/v1/admin/audit
+accepts limit (1–100, default 25) and returns the latest events first.
+Both require an admin session. Protected requests can return 403 for role
+denials and 429 for throttling or exhausted reservations. See the development
+OpenAPI document for response types.

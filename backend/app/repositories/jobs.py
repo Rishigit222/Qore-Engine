@@ -8,9 +8,11 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from app.models.auth import Account
 from app.models.execution import ExecutionRow
 from app.models.job import JobRow
 from app.repositories.executions import Executions
+from app.repositories.security import day, debit, event, reserve
 from app.schemas.executions import Execution
 from app.schemas.jobs import Job, State, Submission
 
@@ -62,10 +64,19 @@ class Jobs:
         expire(row)
         return row
 
-    def create(self, body: Submission, request_key: str, digest: str, limit: int) -> Job:
+    def create(
+        self,
+        body: Submission,
+        request_key: str,
+        digest: str,
+        limit: int,
+        *,
+        cost: int = 0,
+        cap: int = 0,
+    ) -> Job:
         payload = body.model_dump(mode="json", exclude={"decision_id"})
         with self.repo.db.session() as session, session.begin():
-            session.execute(
+            created = session.scalar(
                 insert(JobRow)
                 .values(
                     tenant_id=self.repo.tenant_id,
@@ -78,13 +89,20 @@ class Jobs:
                     payload=payload,
                     solver_id=body.solver_id,
                     status="QUEUED",
+                    reserved_microusd=cost,
                     attempts=0,
                     dispatched=False,
                     time_limit_seconds=limit,
                     created_at=now(),
                 )
                 .on_conflict_do_nothing(index_elements=["tenant_id", "user_id", "request_key"])
+                .returning(JobRow.job_id)
             )
+            if created:
+                if cost:
+                    reserve(session, self.repo.tenant_id, cost, cap)
+                debit(session, self.repo.tenant_id, "jobs")
+                event(session, self.repo.tenant_id, self.repo.user_id, "job", "queued", created)
             row = session.scalars(
                 select(JobRow)
                 .where(*self.scope, JobRow.request_key == request_key)
@@ -131,6 +149,7 @@ class Jobs:
             row = self.lock(session, key)
             if row.status == "QUEUED" or (row.status == "RUNNING" and row.solver_id != "braket"):
                 terminal(row, "CANCELLED", "user_cancelled")
+                event(session, row.tenant_id, row.user_id, "job", "cancelled", key)
             elif row.status != "CANCELLED":
                 raise Conflict
             return view(row)
@@ -139,6 +158,25 @@ class Jobs:
         with self.repo.db.session() as session, session.begin():
             row = self.lock(session, key)
             if row.status != "QUEUED":
+                return None
+            actor = session.execute(
+                select(Account.role, Account.active).where(
+                    Account.tenant_id == row.tenant_id, Account.user_id == row.user_id
+                )
+            ).one_or_none()
+            if (
+                not actor
+                or not actor.active
+                or actor.role == "viewer"
+                or (
+                    row.solver_id == "braket"
+                    and (
+                        actor.role != "admin" or row.created_at < day() or not row.reserved_microusd
+                    )
+                )
+            ):
+                terminal(row, "FAILED", "authorization_expired")
+                event(session, row.tenant_id, row.user_id, "job", "denied", key)
                 return None
             row.status = "RUNNING"
             row.started_at = now()

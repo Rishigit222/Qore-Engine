@@ -9,7 +9,9 @@ from fastapi import Request
 from sqlalchemy.orm import Session
 
 from app.core.queues import Queue
+from app.core.telemetry import Telemetry
 from app.database.connection import Database
+from app.repositories.security import Controls
 from app.services.auth import Auth
 from app.services.system import SystemService
 from app.solvers.registry import SolverRegistry
@@ -18,6 +20,8 @@ from app.solvers.registry import SolverRegistry
 @dataclass(frozen=True, slots=True)
 class Dependencies:
     auth: Auth
+    controls: Controls
+    telemetry: Telemetry
     queue: Queue
     tenant_pin: UUID | None
     solvers: SolverRegistry

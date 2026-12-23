@@ -34,6 +34,8 @@ def main() -> None:
     try:
         user, cookie = deps.auth.login(login)
         try:
+            if user.role == "viewer" and not args.revoke_learning:
+                parser.error("Operator required")
             repo = Executions(deps.database, user.tenant_id, user.user_id)
             if deps.tenant_pin is not None and (args.grant_learning or args.retrain_with):
                 parser.error("Shared learning is unavailable on a pinned deployment")

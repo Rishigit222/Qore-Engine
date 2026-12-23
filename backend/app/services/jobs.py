@@ -7,6 +7,7 @@ from pydantic import TypeAdapter
 
 from app.compiler.confirmation import fingerprint
 from app.core.dependencies import Dependencies
+from app.models.auth import Account
 from app.quantum.maxcut import graph_for
 from app.repositories.executions import Executions
 from app.repositories.experiments import Memory
@@ -49,12 +50,25 @@ def validate(repo: Executions, deps: Dependencies, body: Submission) -> tuple[st
     return digest, min(doc.policy.time_limit_seconds, 60)
 
 
+def reservation(body: Submission, deps: Dependencies) -> int:
+    if isinstance(body, QuantumRequest) and body.solver_id == "braket":
+        config = deps.controls.config
+        return config.braket_task_microusd + body.options.shots * config.braket_shot_microusd
+    return 0
+
+
 def submit(repo: Executions, deps: Dependencies, body: Submission, key: str | None) -> Job:
     digest, limit = validate(repo, deps, body)
     if body.solver_id == "braket" and not key:
         raise Unsupported
     jobs = Jobs(repo)
-    job = jobs.create(body, key or str(uuid4()), digest, limit)
+    cost = reservation(body, deps)
+    if body.solver_id == "braket":
+        with repo.db.session() as session:
+            actor = session.get(Account, (repo.tenant_id, repo.user_id))
+            if not actor or not actor.active or actor.role != "admin" or not cost:
+                raise PermissionError
+    job = jobs.create(body, key or str(uuid4()), digest, limit, cost=cost, cap=deps.controls.cap)
     if job.status == "QUEUED":
         ticket = Ticket(tenant_id=repo.tenant_id, user_id=repo.user_id, job_id=job.job_id)
         try:
@@ -83,7 +97,8 @@ def process(deps: Dependencies, ticket: Ticket) -> None:
             )
             digest, limit = validate(repo, deps, body)
             if (
-                digest != row.digest
+                reservation(body, deps) > min(row.reserved_microusd, deps.controls.cap)
+                or digest != row.digest
                 or limit != row.time_limit_seconds
                 or body.solver_id != row.solver_id
             ):
