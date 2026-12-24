@@ -28,7 +28,7 @@ async function post(page: Page, path: string, data: unknown, key?: string) {
 }
 async function setup(page: Page, name: string) {
   const draft = sample(name);
-  draft.metadata.title = "F4 test — " + draft.metadata.title;
+  draft.metadata.title = "F4 execution fixture — " + name;
   const created = await post(page, "problems", draft);
   expect(created.status()).toBe(201);
   const doc = (await created.json()) as Stored;

@@ -187,7 +187,7 @@ test("F3 structured cloud problem review, extract features, route, responsive ev
   await checkBothThemes(page, "detail");
   await page.getByRole("link", { name: "All problems" }).click();
   await expect(
-    page.getByRole("link", { name: sample.metadata.title }),
+    page.getByRole("link", { name: sample.metadata.title, exact: true }),
   ).toBeVisible();
   await checkBothThemes(page, "library");
 });
