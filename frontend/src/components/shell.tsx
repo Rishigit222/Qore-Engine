@@ -15,7 +15,6 @@ import {
   Menu,
   Settings2,
   X,
-  Database,
 } from "lucide-react";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { Button } from "./ui/button";
@@ -48,7 +47,7 @@ const groups = [
     items: [
       ["Overview", LayoutDashboard, "/"],
       ["Problems", Boxes, "/problems"],
-      ["Jobs", Activity, null],
+      ["Jobs", Activity, "/jobs"],
     ],
   },
   {
@@ -90,7 +89,7 @@ function Navigation({
                   href={href}
                   aria-current={
                     route === href ||
-                    (href === "/problems" && route.startsWith("/problems/"))
+                    (href !== "/" && route.startsWith(href + "/"))
                       ? "page"
                       : undefined
                   }
@@ -103,7 +102,7 @@ function Navigation({
                 <span
                   key={name}
                   aria-disabled="true"
-                  title="Unavailable in layout preview"
+                  title="Available in a later phase"
                 >
                   <Icon />
                   {name}
@@ -186,16 +185,12 @@ export function Shell({
                     ? "Settings"
                     : route.startsWith("/problems")
                       ? "Problems"
-                      : "Overview"}
+                      : route.startsWith("/jobs")
+                        ? "Jobs"
+                        : "Overview"}
                 </strong>
               </div>
               <div className="flex items-center gap-4">
-                {route === "/" && (
-                  <span className="mock">
-                    <Database size={16} />
-                    Mock data
-                  </span>
-                )}
                 <ThemePicker />
               </div>
             </div>

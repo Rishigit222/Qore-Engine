@@ -9,7 +9,7 @@ import { Providers } from "./providers";
 
 export const metadata: Metadata = {
   title: { default: "Project QX", template: "%s · Project QX" },
-  description: "Cloud optimization workspace preview",
+  description: "Cloud optimization workspace",
   robots: { index: false, follow: false },
 };
 export default function RootLayout({ children }: { children: ReactNode }) {

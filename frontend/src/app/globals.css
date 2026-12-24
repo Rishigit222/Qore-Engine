@@ -1035,3 +1035,123 @@ button:disabled {
 .problem-stack dd {
   overflow-wrap: anywhere;
 }
+
+/* F4: execution evidence and responsive history */
+.job-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+  gap: 24px;
+  align-items: start;
+}
+.job-grid > *,
+.job-table td,
+.job-table th {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.job-table {
+  width: 100%;
+}
+.job-submit {
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+}
+.problem-field select {
+  min-height: 44px;
+  max-width: 100%;
+  border: 1px solid var(--control);
+  border-radius: 8px;
+  padding: 8px 12px;
+  color: var(--text);
+  background: var(--surface);
+  font-weight: 400;
+}
+.job-timeline {
+  display: grid;
+  gap: 0;
+}
+.job-timeline li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  position: relative;
+  padding: 12px 0;
+}
+.job-timeline li + li {
+  border-top: 1px solid var(--border);
+}
+.job-timeline svg {
+  color: var(--primary);
+  margin-top: 4px;
+}
+.outcome-name {
+  font-size: 24px;
+  color: var(--text);
+  font-weight: 600;
+}
+.verdict-list {
+  display: grid;
+  gap: 0;
+}
+.verdict-list > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+.verdict-list dd {
+  text-align: right;
+}
+.overview-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  padding: 16px 0;
+  border-block: 1px solid var(--border);
+}
+.overview-metrics strong {
+  font-size: 32px;
+  display: block;
+  line-height: 40px;
+}
+.verification-line {
+  padding: 8px 0;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--border);
+}
+.heading p {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1200px) {
+  .job-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+}
+@media (max-width: 740px) {
+  .overview-metrics {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .job-grid .pad {
+    padding: 16px;
+  }
+}
+.job-grid .status,
+.verification-line .status,
+.job-table .status {
+  white-space: normal;
+}
+
+.fact-grid dd.fact-id {
+  font-family: var(--font-code);
+  font-size: 14px;
+  font-weight: 400;
+}
+.job-table .problem-link code {
+  color: var(--primary);
+}

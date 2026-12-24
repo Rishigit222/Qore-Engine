@@ -1,6 +1,6 @@
 import { ProtectedWorkspace } from "@/components/protected-workspace";
 import { PageHeading } from "@/components/shell";
-import { Preview } from "@/components/preview";
+import { Overview as ActivityOverview } from "@/components/jobs/overview";
 export const metadata = { title: "Overview" };
 export default function Overview() {
   return (
@@ -8,9 +8,8 @@ export default function Overview() {
       <PageHeading
         title="Overview"
         description="Job activity and independent verification"
-        action={<div className="timestamp">23 Dec 2026 · 10:02 UTC</div>}
       />
-      <Preview />
+      <ActivityOverview />
     </ProtectedWorkspace>
   );
 }

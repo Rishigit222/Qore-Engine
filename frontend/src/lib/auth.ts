@@ -8,18 +8,25 @@ export type Login = components["schemas"]["Login"];
 export const uuidPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export type WorkspacePath =
-  "/" | "/settings" | "/problems" | "/problems/new" | `/problems/${string}`;
+  | "/"
+  | "/settings"
+  | "/problems"
+  | "/problems/new"
+  | `/problems/${string}`
+  | "/jobs"
+  | `/jobs/${string}`;
 export function destination(value: unknown): WorkspacePath {
   if (
     value === "/settings" ||
     value === "/problems" ||
-    value === "/problems/new"
+    value === "/problems/new" ||
+    value === "/jobs"
   )
     return value;
   if (
     typeof value === "string" &&
-    value.startsWith("/problems/") &&
-    uuidPattern.test(value.slice(10))
+    ((value.startsWith("/problems/") && uuidPattern.test(value.slice(10))) ||
+      (value.startsWith("/jobs/") && uuidPattern.test(value.slice(6))))
   )
     return value as WorkspacePath;
   return "/";

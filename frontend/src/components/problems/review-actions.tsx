@@ -14,6 +14,7 @@ import {
   type Decision,
 } from "@/lib/problems";
 import { Facts, JsonView } from "./document";
+import { SubmitJob } from "../jobs/submit-job";
 
 export function ReviewActions({ doc }: { doc: Stored }) {
   const account = useAccount(),
@@ -28,6 +29,7 @@ export function ReviewActions({ doc }: { doc: Stored }) {
   const [busy, setBusy] = useState<"confirm" | "features" | "route" | null>(
     null,
   );
+  const [submissionLocked, setSubmissionLocked] = useState(false);
   const [error, setError] = useState("");
   const readOnly = account.role === "viewer";
   async function execute(action: "confirm" | "features" | "route") {
@@ -35,7 +37,7 @@ export function ReviewActions({ doc }: { doc: Stored }) {
       busy ||
       readOnly ||
       (action === "confirm" && !checked) ||
-      (action === "route" && !receipt)
+      (action === "route" && (!receipt || submissionLocked))
     )
       return;
     setBusy(action);
@@ -181,7 +183,7 @@ export function ReviewActions({ doc }: { doc: Stored }) {
         {!readOnly && (
           <Button
             variant="outline"
-            disabled={!receipt || !!busy}
+            disabled={!receipt || !!busy || submissionLocked}
             onClick={() => execute("route")}
           >
             {busy === "route"
@@ -245,6 +247,11 @@ export function ReviewActions({ doc }: { doc: Stored }) {
                 </dl>
               </details>
             )}
+            <SubmitJob
+              key={decision.decision_id}
+              decision={decision}
+              lock={setSubmissionLocked}
+            />
             <details>
               <summary className="cursor-pointer text-sm">
                 Full routing evidence and estimates

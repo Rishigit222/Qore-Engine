@@ -208,7 +208,7 @@ test("F3 isolated tenants, viewer permissions, proxy allowlist and errors", asyn
       })
     ).status(),
   ).toBe(403);
-  expect((await post(page, "jobs", {})).status()).toBe(404);
+  expect((await post(page, "jobs", {})).status()).toBe(422);
   expect((await post(page, "compute/classical", {})).status()).toBe(404);
   expect(
     (

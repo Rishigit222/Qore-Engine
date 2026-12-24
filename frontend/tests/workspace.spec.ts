@@ -21,7 +21,9 @@ test("responsive layout and theme previews", async ({ page }) => {
   });
   await page.goto("/");
   await ready(page);
-  await expect(page.getByText("Mock data")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Job activity" }),
+  ).toBeVisible();
   for (const width of [1440, 1280, 768, 360]) {
     await page.setViewportSize({ width, height: 900 });
     await expect(
@@ -78,9 +80,7 @@ test("follows system, saves explicit choice and exposes the theme at first paint
     "qx-theme",
   ]);
 });
-test("keyboard drawer, settings, mock filters and summary", async ({
-  page,
-}) => {
+test("keyboard drawer, settings and live job history", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 820 });
   await page.goto("/");
   await ready(page);
@@ -103,12 +103,15 @@ test("keyboard drawer, settings, mock filters and summary", async ({
   );
   await menu.click();
   await page.getByRole("link", { name: "Overview" }).click();
-  await page.getByLabel("Filter jobs").selectOption("Review");
-  await expect(page.getByText("1 of 1 jobs")).toBeVisible();
-  await page.getByRole("button", { name: "Storage allocation" }).click();
-  await expect(page.getByRole("dialog")).toContainText("memory limit");
-  await page.keyboard.press("Escape");
-  await page.getByLabel("Filter jobs").selectOption("All jobs");
-  await page.getByRole("button", { name: "Show all jobs" }).click();
-  await expect(page.locator("tbody tr")).toHaveCount(13);
+  await expect(
+    page.getByRole("heading", { name: "Overview", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await menu.click();
+  await page.getByRole("link", { name: "Jobs", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Jobs", exact: true }),
+  ).toBeVisible();
+  await page.getByLabel("Filter current page").selectOption("CANCELLED");
+  await expect(page.getByLabel("Filter current page")).toHaveValue("CANCELLED");
 });

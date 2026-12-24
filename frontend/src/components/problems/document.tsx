@@ -1,12 +1,30 @@
 import type { Draft, Stored } from "@/lib/problems";
 
-export function Facts({ items }: { items: [string, string | number][] }) {
+export function Facts({
+  items,
+  aligned = false,
+}: {
+  items: [string, string | number][];
+  aligned?: boolean;
+}) {
   return (
     <dl className="fact-grid">
       {items.map(([label, value]) => (
         <div key={label}>
           <dt>{label}</dt>
-          <dd>{value}</dd>
+          <dd
+            className={
+              aligned
+                ? typeof value === "number"
+                  ? "numeric"
+                  : label.endsWith(" ID")
+                    ? "fact-id"
+                    : undefined
+                : undefined
+            }
+          >
+            {value}
+          </dd>
         </div>
       ))}
     </dl>

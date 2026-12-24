@@ -55,10 +55,11 @@ async function responseJson<T>(res: Response): Promise<T> {
   return parseJson(await res.text()) as T;
 }
 
-async function write<T>(
+export async function write<T>(
   account: Account,
   path: string,
   body: unknown,
+  idempotencyKey?: string,
 ): Promise<T> {
   // The token is kept in this call only. Reject a session switched by another tab.
   const me = await responseJson<Identity>(
@@ -79,13 +80,17 @@ async function write<T>(
   const res = await fetch("/api/v1/" + path, {
     method: "POST",
     cache: "no-store",
-    headers: { "Content-Type": "application/json", "X-QX-CSRF": me.csrf_token },
+    headers: {
+      "Content-Type": "application/json",
+      "X-QX-CSRF": me.csrf_token,
+      ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
+    },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(55000),
   });
   return responseJson<T>(res);
 }
-async function read<T>(path: string, signal?: AbortSignal): Promise<T> {
+export async function read<T>(path: string, signal?: AbortSignal): Promise<T> {
   return responseJson<T>(
     await fetch("/api/v1/" + path, {
       cache: "no-store",

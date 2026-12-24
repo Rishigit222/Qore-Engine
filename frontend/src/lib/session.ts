@@ -26,6 +26,7 @@ export async function backendRequest(
   body?: string,
   timeout = 8000,
   anonymous = false,
+  idempotencyKey?: string,
 ) {
   const headers = new Headers();
   if (!anonymous) {
@@ -34,6 +35,7 @@ export async function backendRequest(
       return new Response(null, { status: 401 });
     headers.set("cookie", cookieName + "=" + value);
   }
+  if (idempotencyKey) headers.set("Idempotency-Key", idempotencyKey);
   if (csrf) headers.set("X-QX-CSRF", csrf);
   if (body !== undefined) headers.set("Content-Type", "application/json");
   try {

@@ -1,7 +1,12 @@
 """Serve a disposable FastAPI and PostgreSQL backend with a mock AI provider."""
+
 import os
 import sys
 from pathlib import Path
+from threading import Event, Thread
+from dataclasses import replace
+from time import monotonic
+from threading import Lock
 
 root = Path(__file__).resolve().parents[2] / "backend"
 os.chdir(root)
@@ -11,11 +16,14 @@ from alembic import command
 from alembic.config import Config
 import uvicorn
 from app.config import BackendSettings
+from app.core.queues import MockQueue, Delivery
+from app.schemas.jobs import Ticket
 from app.database.connection import Database
 from app.main import create_app
 from app.repositories.auth import Accounts
 from app.schemas.auth import Login
 from app.services.auth import provision
+from app.worker import once
 
 
 def run() -> None:
@@ -48,16 +56,63 @@ def run() -> None:
         ]:
             provision(
                 Accounts(db),
-                Login.model_validate({
-                    "tenant_id": tenant,
-                    "username": username,
-                    "password": os.environ["QX_TEST_PASSWORD"],
-                }),
+                Login.model_validate(
+                    {
+                        "tenant_id": tenant,
+                        "username": username,
+                        "password": os.environ["QX_TEST_PASSWORD"],
+                    }
+                ),
                 role,
             )
     finally:
         db.dispose()
-    uvicorn.run(create_app(config), host="127.0.0.1", port=8112, access_log=False)
+    app = create_app(config)
+
+    class DelayedMockQueue(MockQueue):
+        """A test-only transport. Hold each delivery briefly for UI cancellation."""
+
+        def __init__(self) -> None:
+            super().__init__()
+            self.lock = Lock()
+            self.available: dict[str, float] = {}
+
+        def publish(self, ticket: Ticket) -> None:
+            with self.lock:
+                key = ticket.model_dump_json()
+                if key not in self.available:
+                    super().publish(ticket)
+                    self.available[key] = monotonic() + 8
+
+        def receive(self) -> Delivery | None:
+            with self.lock:
+                item = super().receive()
+                return (
+                    item if item and monotonic() >= self.available[item.body] else None
+                )
+
+        def ack(self, item: Delivery) -> None:
+            with self.lock:
+                super().ack(item)
+                self.available.pop(item.body, None)
+
+    app.state.dependencies = replace(app.state.dependencies, queue=DelayedMockQueue())
+    stop = Event()
+
+    # Test-only in-process worker with the explicitly mock transport. Actual
+    # production process(), solvers, result persistence and evaluator are used.
+    # The dispatch delay makes the queued state and cancellation observable.
+    def work() -> None:
+        while not stop.wait(0.25):
+            once(app.state.dependencies)
+
+    worker = Thread(target=work, daemon=True)
+    worker.start()
+    try:
+        uvicorn.run(app, host="127.0.0.1", port=8112, access_log=False)
+    finally:
+        stop.set()
+        worker.join(timeout=65)
 
 
 if __name__ == "__main__":

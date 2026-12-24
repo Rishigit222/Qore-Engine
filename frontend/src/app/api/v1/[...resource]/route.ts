@@ -10,13 +10,14 @@ const headers = {
 const maxBytes = 2 * 1024 * 1024;
 const empty = (status: number) => new Response(null, { status, headers });
 
-// Only these F3 endpoints can be reached. No generic upstream proxy or execution.
+// Explicit F3/F4 endpoint allowlist. No generic upstream or direct compute proxy.
 function allowed(parts: string[], method: "GET" | "POST") {
   const [group, id, action] = parts;
   if (method === "GET")
     return (
-      group === "problems" &&
-      (parts.length === 1 || (parts.length === 2 && uuidPattern.test(id)))
+      ((group === "problems" || group === "jobs") &&
+        (parts.length === 1 || (parts.length === 2 && uuidPattern.test(id)))) ||
+      (group === "executions" && parts.length === 2 && uuidPattern.test(id))
     );
   return (
     (group === "problems" &&
@@ -27,7 +28,11 @@ function allowed(parts: string[], method: "GET" | "POST") {
     (group === "compiler" &&
       parts.length === 2 &&
       ["parse", "clarify", "validate", "confirm"].includes(id)) ||
-    (group === "router" && parts.length === 2 && id === "decide")
+    (group === "router" && parts.length === 2 && id === "decide") ||
+    (group === "jobs" &&
+      (parts.length === 1 ||
+        (parts.length === 3 && uuidPattern.test(id) && action === "cancel"))) ||
+    (group === "evaluations" && parts.length === 1)
   );
 }
 async function forward(response: Response) {
@@ -106,6 +111,29 @@ export async function POST(req: NextRequest, ctx: Context) {
   } catch {
     return empty(422);
   }
+  // F4 supports only local execution. Paid submissions require a separately
+  // reviewed cost/consent flow, and cannot be smuggled through this gateway.
+  let key: string | undefined;
+  if (resource.length === 1 && resource[0] === "jobs") {
+    key = req.headers.get("Idempotency-Key") ?? undefined;
+    if (!key || !/^[a-zA-Z0-9._:-]{1,128}$/.test(key)) return empty(422);
+    try {
+      const input = JSON.parse(body);
+      if (
+        !input ||
+        !["ortools-cp-sat", "exact-enumeration", "pennylane-qaoa"].includes(
+          input.solver_id,
+        ) ||
+        input.options?.allow_paid === true ||
+        input.options?.max_cost_usd != null ||
+        typeof input.decision_id !== "string" ||
+        !uuidPattern.test(input.decision_id)
+      )
+        return empty(422);
+    } catch {
+      return empty(422);
+    }
+  }
   const long =
     resource[0] === "compiler" && ["parse", "clarify"].includes(resource[1]);
   return forward(
@@ -115,6 +143,8 @@ export async function POST(req: NextRequest, ctx: Context) {
       csrf,
       body,
       long ? 45000 : 20000,
+      false,
+      key,
     ),
   );
 }
