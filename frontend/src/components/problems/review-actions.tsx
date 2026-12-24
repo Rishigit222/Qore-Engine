@@ -16,7 +16,13 @@ import {
 import { Facts, JsonView } from "./document";
 import { SubmitJob } from "../jobs/submit-job";
 
-export function ReviewActions({ doc }: { doc: Stored }) {
+export function ReviewActions({
+  doc,
+  onDecision,
+}: {
+  doc: Stored;
+  onDecision: (decision: Decision | null) => void;
+}) {
   const account = useAccount(),
     cache = useQueryClient();
   const key = [...problemKey(account), "receipt", doc.problem_id];
@@ -49,7 +55,19 @@ export function ReviewActions({ doc }: { doc: Stored }) {
         cache.setQueryData(key, r);
       } else if (action === "features")
         setFeatures(await problemsApi.features(account, doc.problem_id));
-      else setDecision(await problemsApi.decide(account, doc.problem_id));
+      else {
+        const next = await problemsApi.decide(account, doc.problem_id);
+        if (
+          next.problem_id !== doc.problem_id ||
+          next.problem_digest !== receipt?.digest
+        ) {
+          setDecision(null);
+          onDecision(null);
+          throw Error("Routing decision identity mismatch. Graph hidden.");
+        }
+        setDecision(next);
+        onDecision(next);
+      }
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -201,6 +219,9 @@ export function ReviewActions({ doc }: { doc: Stored }) {
               {decision.rules_version}
             </p>
             <p>{decision.explanation}</p>
+            <a href="#routing-graph" className="problem-link">
+              Explore routing graph
+            </a>
             {decision.selected ? (
               <div className="route-selected">
                 <p className="caption">Selected solver</p>

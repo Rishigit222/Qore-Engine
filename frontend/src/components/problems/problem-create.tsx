@@ -23,7 +23,7 @@ import {
   type ParseRequest,
 } from "@/lib/problems";
 import { DocumentView } from "./document";
-import { ReviewActions } from "./review-actions";
+import { ReviewedProblem } from "./reviewed-problem";
 
 export function ProblemCreate() {
   const account = useAccount(),
@@ -559,10 +559,7 @@ export function ProblemCreate() {
               </ul>
             </section>
           ) : null}
-          <div className="problem-grid">
-            <DocumentView doc={stored} />
-            <ReviewActions doc={stored} />
-          </div>
+          <ReviewedProblem key={stored.problem_id} doc={stored} />
         </div>
       )}
     </>

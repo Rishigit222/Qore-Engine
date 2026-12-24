@@ -121,9 +121,11 @@
     padding: 12px;
     background: var(--surface);
     transform: translateY(-160%);
+    clip-path: inset(50%);
   }
   .skip:focus {
     transform: none;
+    clip-path: none;
   }
   .rail,
   .drawer {
@@ -1154,4 +1156,196 @@ button:disabled {
 }
 .job-table .problem-link code {
   color: var(--primary);
+}
+
+/* F5: the graph is a view of the recorded routing decision, not execution. */
+.routing-panel {
+  min-width: 0;
+  scroll-margin-top: 24px;
+}
+.routing-modes {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.routing-modes button {
+  min-width: 64px;
+}
+.routing-diagram {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 24px;
+  align-items: center;
+}
+.routing-inputs {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: flex-end;
+  position: relative;
+}
+.routing-inputs::after {
+  content: "";
+  position: absolute;
+  width: 24px;
+  height: 2px;
+  background: var(--control);
+  left: 100%;
+  top: 50%;
+}
+.routing-stage {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid var(--control);
+  border-radius: 8px;
+  padding: 12px;
+  font-weight: 600;
+}
+.routing-arrow {
+  flex: none;
+  color: var(--muted);
+}
+.has-recommendation .routing-arrow {
+  color: var(--primary);
+}
+.has-recommendation .routing-inputs::after {
+  background: var(--primary);
+}
+.routing-candidates {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.routing-diagram .routing-candidates {
+  border-left: 2px solid var(--control);
+  padding-left: 20px;
+}
+.routing-branch {
+  position: relative;
+  min-width: 0;
+}
+.routing-diagram .routing-branch::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 100%;
+  width: 20px;
+  border-top: 2px solid var(--control);
+}
+.routing-diagram .branch-recommended::before {
+  border-color: var(--primary);
+  border-width: 4px;
+}
+.routing-diagram .branch-excluded::before {
+  border-top-style: dashed;
+}
+.routing-node {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  text-align: left;
+  font-size: 14px;
+  min-width: 0;
+}
+.routing-node:focus-visible,
+.routing-node:hover,
+.routing-node[aria-pressed="true"] {
+  border-color: var(--primary);
+}
+.routing-node[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+.branch-recommended .routing-node {
+  border-left: 4px solid var(--primary);
+}
+.branch-excluded .routing-node {
+  background: var(--background);
+  border-style: dashed;
+}
+.routing-node-text {
+  display: grid;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+.routing-node-text > span {
+  color: var(--muted);
+}
+.routing-node-text .status-recommended {
+  color: var(--primary);
+  font-weight: 600;
+}
+.kind-icon {
+  flex: none;
+}
+.kind-classical {
+  color: var(--classical);
+}
+.kind-quantum {
+  color: var(--quantum);
+}
+.routing-list .routing-candidates {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.routing-inspection {
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+}
+.routing-canvas {
+  position: relative;
+  height: clamp(320px, 44vw, 520px);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--surface);
+  cursor: grab;
+}
+.routing-canvas:active {
+  cursor: grabbing;
+}
+.routing-label-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+  overflow: hidden;
+}
+.routing-3d-label {
+  position: absolute;
+  visibility: hidden;
+  transform: translate(-50%, -50%);
+  display: block;
+  white-space: nowrap;
+  font: 14px/1.4 var(--font-ui);
+  color: var(--text);
+  background: var(--surface);
+  padding: 2px 4px;
+  border-radius: 4px;
+  pointer-events: none;
+}
+@media (max-width: 900px) {
+  .routing-diagram {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .routing-inputs {
+    justify-content: flex-start;
+  }
+  .routing-inputs::after {
+    display: none;
+  }
+}
+@media (max-width: 740px) {
+  .routing-list .routing-candidates {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .routing-stage {
+    padding: 8px;
+  }
 }

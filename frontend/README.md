@@ -1,6 +1,6 @@
-# Project QX frontend · F4
+# Project QX frontend · F5
 
-Login, account details, problem creation, persistence, review, feature extraction and routing recommendations use FastAPI and PostgreSQL. Job submission, live job status, cancellation, execution outcomes and independent verification use the existing backend as well. Overview uses real bounded API data.
+Login, account details, problem creation, persistence, review, feature extraction and routing recommendations use FastAPI and PostgreSQL. Job submission, live job status, cancellation, execution outcomes and independent verification use the existing backend as well. Overview uses real bounded API data. The F5 graph visualizes real routing decisions and their recorded job links in 2D, 3D or text.
 
 ## Start on Windows
 
@@ -92,6 +92,52 @@ The F4 gateway accepts only local CPU and simulator job submissions with a confi
 
 Overview shows the first 20 most recent jobs, six recent job rows, verification of executions among those six, and the first five saved problems (API order, not creation order). Missing and pending evidence is explicit. Counts are scoped to those API result windows rather than global counts.
 
+## F5 — explore a recorded routing decision
+
+1. Open a saved, reviewed problem. Select **Recommend solver** and follow
+   **Explore routing graph** to the shared graph. The starting view is 2D.
+   Choose a solver-shaped button to inspect its exact reason, backend,
+   version (if offered), fee estimate and time limit. A bold blue path
+   identifies the router's recommendation; dashed branches and the word
+   Excluded identify rejected candidates. These are not verification results.
+2. On a desktop with WebGL2, choose **3D**. Drag to rotate, scroll over the
+   scene to zoom, click a solver solid to inspect it, and use **Reset view**
+   to restore the original camera. The scene loads only on demand and stops
+   drawing when idle. Cubes represent classical, octahedra quantum,
+   dodecahedra hybrid and spheres unclassified solver backends. The
+   text labels distinguish simulator, mock and physical QPU capabilities.
+   A QPU candidate is not evidence of a QPU run. No 3D runs start computation.
+3. The same solver buttons remain available below the scene for keyboard and
+   screen-reader users. Choose **List** for a text-only layout, or **2D** to
+   return to the flat graph. On screens up to 740 px, with reduced motion,
+   without WebGL2, or after graphics failure, use the 2D/list evidence.
+   Resizing or changing motion preference while in 3D returns to 2D.
+4. On a job detail page select **Explore recorded routing graph**. The
+   job's decision ID loads its saved experiment record, not a new
+   recommendation. A separate Job solver label identifies the request,
+   even if it was an alternative. Mismatched identities, missing historical
+   decisions and failed retrievals are reported, never guessed. Result
+   provenance and independent verification remain separate in F4.
+5. Backend classification reads GET /api/v1/solvers and
+   GET /api/v1/quantum/devices. These are current capability metadata,
+   not historical execution measurements. Unknown or changed backend
+   identifiers are not guessed. If those reads fail, the decision can
+   still be inspected, and classification can be retried.
+
+Tests cover all three modes, keyboard selection, real stored decisions,
+tenant isolation, missing graphics capability, reduced motion and responsive
+themes. The real 3D test requires a working WebGL2 implementation (software
+rendering is valid for visualization, not quantum computation). Set
+`QX_REQUIRE_WEBGL=1` in a WebGL-capable test environment to fail rather
+than take the no-WebGL fallback branch. To capture F5 screenshot panels
+set `$env:QX_F5_SCREENSHOTS = "$HOME\Downloads\QX-F5"`.
+No APIs, migrations, paid execution permissions or dependency versions changed.
+
+References: [Next.js lazy loading](https://nextjs.org/docs/app/guides/lazy-loading),
+[React Three Fiber Canvas](https://r3f.docs.pmnd.rs/api/canvas),
+[on-demand rendering](https://r3f.docs.pmnd.rs/advanced/scaling-performance),
+and [Three.js OrbitControls](https://threejs.org/docs/#examples/en/controls/OrbitControls).
+
 ## Themes and live Overview
 
 - Select sun, moon or monitor in the header. System follows your device. The chosen preference is the only application value in local storage. next-themes applies the class before paint.
@@ -136,10 +182,10 @@ Install uv with `winget install --id astral-sh.uv -e` if missing. Playwright use
 - Each protected page uses src/components/protected-workspace.tsx to verify the session before rendering. Add new protected paths to the return allowlist in src/lib/auth.ts. The login page is outside the shell.
 - Next.js forwards login, logout, me and a narrow allowlist of problem, compiler, feature, routing, jobs, execution-record and evaluation endpoints to FastAPI. Direct compute, paid submission and administrative APIs are blocked. Set server-only QX_API_ORIGIN for a different backend (HTTPS required off loopback). Preserve the original Host and HTTPS scheme behind a trusted proxy. Keep the session in the Secure HttpOnly cookie. Every write fetches a fresh CSRF token in memory. The browser never stores tokens in web storage. TanStack Query problem and job keys include account, tenant and session expiry.
 - src/app/globals.css contains both palettes, the 12-column layout, breakpoint gutters, focus styles and reduced-motion rules. The content area is capped at 1280 px.
-- src/components/ui/button.tsx is an adapted shadcn/ui primitive using Radix Slot. The drawer and dialogs use Radix. Recharts, Three.js, Fiber and Drei are installed for later phases and are not imported by the layout.
+- src/components/ui/button.tsx is an adapted shadcn/ui primitive using Radix Slot. The drawer and dialogs use Radix. Three.js, Fiber and Drei are imported only in the lazy F5 scene; Recharts remains for later phases. The layout imports none of them.
 - The original F1 wireframe fixtures remain unused by the live application. src/generated/api.ts is the typed backend contract. The default API origin is http://127.0.0.1:8000.
 
-The F3 implementation is under src/components/problems. Its UI uses the generated API types in src/lib/problems. The server gateway rejects unexpected routes, query parameters and cross-origin writes. The existing auth proxy remains separate. F4 components live in src/components/jobs and use src/lib/jobs.ts. No backend model or database migration is required for F3 or F4.
+The F3 implementation is under src/components/problems. Its UI uses the generated API types in src/lib/problems. The server gateway rejects unexpected routes, query parameters and cross-origin writes. The existing auth proxy remains separate. F4 components live in src/components/jobs and use src/lib/jobs.ts. F5 components live in src/components/routing and their typed graph projection in src/lib/routing.ts. The proxy adds only three read routes (catalog, devices, experiment detail). No backend model or database migration is required for F3–F5.
 
 ## Refresh the API contract
 

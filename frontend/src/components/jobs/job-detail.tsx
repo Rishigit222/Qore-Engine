@@ -19,6 +19,7 @@ import {
 } from "@/lib/jobs";
 import { ApiError, errorMessage } from "@/lib/problems";
 import { JobStatus, time } from "./job-list";
+import { JobRouting } from "../routing/job-routing";
 
 function Evidence({ job, execution }: { job: Job; execution: Execution }) {
   const account = useAccount();
@@ -386,103 +387,109 @@ export function JobDetail({ id }: { id: string }) {
         </section>
       )}
       {job && (
-        <div className="job-grid">
-          <div className="problem-stack">
-            <Timeline job={job} />
-            <section className="panel pad problem-stack">
-              <h2>Execution controls</h2>
-              <Link
-                className="problem-link"
-                href={"/problems/" + job.problem_id}
-              >
-                Open reviewed problem
-              </Link>
-              {active(job) ? (
-                <p role="status">
-                  {query.isError
-                    ? "Live status unavailable."
-                    : "Status refreshes every 2 seconds while active."}
+        <>
+          <div className="job-grid">
+            <div className="problem-stack">
+              <Timeline job={job} />
+              <section className="panel pad problem-stack">
+                <h2>Execution controls</h2>
+                <Link
+                  className="problem-link"
+                  href={"/problems/" + job.problem_id}
+                >
+                  Open reviewed problem
+                </Link>
+                <a href="#job-routing-graph" className="problem-link">
+                  Explore recorded routing graph
+                </a>
+                {active(job) ? (
+                  <p role="status">
+                    {query.isError
+                      ? "Live status unavailable."
+                      : "Status refreshes every 2 seconds while active."}
+                  </p>
+                ) : (
+                  <p>Execution is terminal. Live polling stopped.</p>
+                )}
+                {canCancel ? (
+                  <>
+                    <label className="check-field">
+                      <input
+                        type="checkbox"
+                        checked={confirm}
+                        disabled={busy || query.isError}
+                        onChange={(e) => setConfirm(e.target.checked)}
+                      />
+                      Request cancellation of this job.
+                    </label>
+                    <p>
+                      Running local work may continue until its native execution
+                      limit. Cancellation does not guarantee immediate
+                      interruption.
+                    </p>
+                    <Button
+                      variant="outline"
+                      disabled={!confirm || busy || query.isError}
+                      onClick={cancel}
+                    >
+                      {busy ? "Cancelling…" : "Cancel job"}
+                    </Button>
+                  </>
+                ) : active(job) && job.solver_id === "braket" ? (
+                  <p>
+                    Running physical QPU jobs cannot be cancelled here. Provider
+                    charges may continue.
+                  </p>
+                ) : account.role === "viewer" ? (
+                  <p>Viewer access is read-only.</p>
+                ) : null}
+                {error && (
+                  <p role="alert" className="auth-error">
+                    {error}
+                  </p>
+                )}
+              </section>
+            </div>
+            <div className="problem-stack">
+              {!job.execution_id ? (
+                <section className="panel pad problem-stack">
+                  <h2>Result</h2>
+                  <p role="status">
+                    {active(job)
+                      ? "Waiting for the recorded execution."
+                      : "No execution record is available for this job."}
+                  </p>
+                </section>
+              ) : execution.isPending ? (
+                <section className="panel pad">
+                  <p role="status">Loading execution evidence…</p>
+                </section>
+              ) : execution.isError ? (
+                <section className="panel pad problem-stack">
+                  <p role="alert" className="auth-error">
+                    {errorMessage(execution.error)}
+                  </p>
+                  <Button variant="outline" onClick={() => execution.refetch()}>
+                    Retry execution
+                  </Button>
+                </section>
+              ) : execution.data.execution_id !== job.execution_id ||
+                execution.data.problem_id !== job.problem_id ||
+                execution.data.solver_id !== job.solver_id ? (
+                <p role="alert">
+                  Execution identity mismatch. Evidence is hidden.
                 </p>
               ) : (
-                <p>Execution is terminal. Live polling stopped.</p>
+                <Evidence
+                  key={execution.data.execution_id}
+                  job={job}
+                  execution={execution.data}
+                />
               )}
-              {canCancel ? (
-                <>
-                  <label className="check-field">
-                    <input
-                      type="checkbox"
-                      checked={confirm}
-                      disabled={busy || query.isError}
-                      onChange={(e) => setConfirm(e.target.checked)}
-                    />
-                    Request cancellation of this job.
-                  </label>
-                  <p>
-                    Running local work may continue until its native execution
-                    limit. Cancellation does not guarantee immediate
-                    interruption.
-                  </p>
-                  <Button
-                    variant="outline"
-                    disabled={!confirm || busy || query.isError}
-                    onClick={cancel}
-                  >
-                    {busy ? "Cancelling…" : "Cancel job"}
-                  </Button>
-                </>
-              ) : active(job) && job.solver_id === "braket" ? (
-                <p>
-                  Running physical QPU jobs cannot be cancelled here. Provider
-                  charges may continue.
-                </p>
-              ) : account.role === "viewer" ? (
-                <p>Viewer access is read-only.</p>
-              ) : null}
-              {error && (
-                <p role="alert" className="auth-error">
-                  {error}
-                </p>
-              )}
-            </section>
+            </div>
           </div>
-          <div className="problem-stack">
-            {!job.execution_id ? (
-              <section className="panel pad problem-stack">
-                <h2>Result</h2>
-                <p role="status">
-                  {active(job)
-                    ? "Waiting for the recorded execution."
-                    : "No execution record is available for this job."}
-                </p>
-              </section>
-            ) : execution.isPending ? (
-              <section className="panel pad">
-                <p role="status">Loading execution evidence…</p>
-              </section>
-            ) : execution.isError ? (
-              <section className="panel pad problem-stack">
-                <p role="alert" className="auth-error">
-                  {errorMessage(execution.error)}
-                </p>
-                <Button variant="outline" onClick={() => execution.refetch()}>
-                  Retry execution
-                </Button>
-              </section>
-            ) : execution.data.execution_id !== job.execution_id ||
-              execution.data.problem_id !== job.problem_id ||
-              execution.data.solver_id !== job.solver_id ? (
-              <p role="alert">
-                Execution identity mismatch. Evidence is hidden.
-              </p>
-            ) : (
-              <Evidence
-                key={execution.data.execution_id}
-                job={job}
-                execution={execution.data}
-              />
-            )}
-          </div>
-        </div>
+          <JobRouting key={job.job_id} job={job} />
+        </>
       )}
     </>
   );

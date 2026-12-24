@@ -5,8 +5,7 @@ import { ArrowLeft } from "lucide-react";
 import { PageHeading, useAccount } from "../shell";
 import { Button } from "../ui/button";
 import { problemKey, problemsApi, errorMessage } from "@/lib/problems";
-import { DocumentView } from "./document";
-import { ReviewActions } from "./review-actions";
+import { ReviewedProblem } from "./reviewed-problem";
 
 export function ProblemDetail({ id }: { id: string }) {
   const account = useAccount();
@@ -46,10 +45,7 @@ export function ProblemDetail({ id }: { id: string }) {
           <p className="mb-4 break-all">
             <code>{query.data.problem_id}</code>
           </p>
-          <div className="problem-grid">
-            <DocumentView doc={query.data} />
-            <ReviewActions key={query.data.problem_id} doc={query.data} />
-          </div>
+          <ReviewedProblem key={query.data.problem_id} doc={query.data} />
         </>
       )}
     </>

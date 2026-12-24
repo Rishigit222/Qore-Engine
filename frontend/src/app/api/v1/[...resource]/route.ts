@@ -10,14 +10,18 @@ const headers = {
 const maxBytes = 2 * 1024 * 1024;
 const empty = (status: number) => new Response(null, { status, headers });
 
-// Explicit F3/F4 endpoint allowlist. No generic upstream or direct compute proxy.
+// Explicit F3–F5 endpoint allowlist. No generic upstream or direct compute proxy.
 function allowed(parts: string[], method: "GET" | "POST") {
   const [group, id, action] = parts;
   if (method === "GET")
     return (
       ((group === "problems" || group === "jobs") &&
         (parts.length === 1 || (parts.length === 2 && uuidPattern.test(id)))) ||
-      (group === "executions" && parts.length === 2 && uuidPattern.test(id))
+      ((group === "executions" || group === "experiments") &&
+        parts.length === 2 &&
+        uuidPattern.test(id)) ||
+      (group === "solvers" && parts.length === 1) ||
+      (group === "quantum" && parts.length === 2 && id === "devices")
     );
   return (
     (group === "problems" &&
@@ -56,6 +60,7 @@ export async function GET(req: NextRequest, ctx: Context) {
   for (const [name, value] of req.nextUrl.searchParams) {
     if (
       resource.length !== 1 ||
+      !["problems", "jobs"].includes(resource[0]) ||
       !["limit", "offset"].includes(name) ||
       !/^\d{1,10}$/.test(value) ||
       query.has(name)
