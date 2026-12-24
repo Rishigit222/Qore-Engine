@@ -4,6 +4,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 
 process.env.QX_TEST_TENANT ??= randomUUID();
 process.env.QX_TEST_OTHER_TENANT ??= randomUUID();
+process.env.QX_TEST_BENCH_TENANT ??= randomUUID();
 process.env.QX_TEST_PASSWORD ??= randomBytes(32).toString("hex");
 const python =
   process.platform === "win32"

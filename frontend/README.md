@@ -1,4 +1,4 @@
-# Project QX frontend · F5
+# Project QX frontend · F6
 
 Login, account details, problem creation, persistence, review, feature extraction and routing recommendations use FastAPI and PostgreSQL. Job submission, live job status, cancellation, execution outcomes and independent verification use the existing backend as well. Overview uses real bounded API data. The F5 graph visualizes real routing decisions and their recorded job links in 2D, 3D or text.
 
@@ -138,6 +138,46 @@ References: [Next.js lazy loading](https://nextjs.org/docs/app/guides/lazy-loadi
 [on-demand rendering](https://r3f.docs.pmnd.rs/advanced/scaling-performance),
 and [Three.js OrbitControls](https://threejs.org/docs/#examples/en/controls/OrbitControls).
 
+## F6 — solver catalog, experiments and benchmarks
+
+- **Solvers** reads the registered available/unavailable entries and quantum
+  device modes. Filter by solver ID and availability. Expand a supported
+  solver's capabilities to see its version, supported formulations and
+  variable types, hardware, limits, verification needs and input schema.
+  An unavailable entry never implies that an implementation can run.
+- **Experiments** loads account-owned records newest first, 25 per page.
+  The record-type and full problem UUID filters are applied by the backend.
+  Select a record ID to inspect the recorded decision, execution or offline
+  benchmark evidence. Open the original problem or live job using the links.
+  A prediction/runtime chart is displayed only when an actual completed job
+  has a recorded runtime prediction for the same problem digest, solver,
+  version and backend. Missing estimates remain missing, rather than zero.
+- **Benchmarks** shows the actual aggregate observation count, verification
+  count, errors, timeouts and mean measured runtime grouped by solver,
+  version and backend. The routing table shows decision counts, linked
+  jobs, selected jobs, outcomes and runtime mean absolute error only for
+  matched predictions. The solver filter applies to the fetched groups;
+  charts display the first eight matching groups in API order, not a
+  ranking. Phones show the full textual values instead of loading charts.
+  No improvement or quantum advantage is claimed.
+
+These are read-only views. The proxy adds GET /api/v1/experiments (kind,
+problem_id, limit, offset) and GET /api/v1/analytics/{routing,benchmarks};
+all queries remain account-scoped. Benchmarks are collected by the
+[explicit offline runner](../docs/routing.md), never automatically by page
+visits. Empty histories and missing predictions are expected until records
+exist. Displayed runtime values are rounded to at most six decimal places;
+the full experiment JSON contains the original values.
+
+The browser integration tests use a dedicated disposable third tenant
+whose benchmark data is created by the actual offline runner on the
+synthetic classical feasibility example. No synthetic runtime values are
+inserted into a production database. Capture F6 pages by setting
+`$env:QX_F6_SCREENSHOTS = "$HOME\Downloads\QX-F6"`.
+Recharts uses a responsive, lazy-loaded plot beside the corresponding table,
+with animation disabled. See [Recharts ResponsiveContainer](https://recharts.github.io/en-US/api/ResponsiveContainer/).
+No backend migration or new dependency was needed.
+
 ## Themes and live Overview
 
 - Select sun, moon or monitor in the header. System follows your device. The chosen preference is the only application value in local storage. next-themes applies the class before paint.
@@ -182,10 +222,10 @@ Install uv with `winget install --id astral-sh.uv -e` if missing. Playwright use
 - Each protected page uses src/components/protected-workspace.tsx to verify the session before rendering. Add new protected paths to the return allowlist in src/lib/auth.ts. The login page is outside the shell.
 - Next.js forwards login, logout, me and a narrow allowlist of problem, compiler, feature, routing, jobs, execution-record and evaluation endpoints to FastAPI. Direct compute, paid submission and administrative APIs are blocked. Set server-only QX_API_ORIGIN for a different backend (HTTPS required off loopback). Preserve the original Host and HTTPS scheme behind a trusted proxy. Keep the session in the Secure HttpOnly cookie. Every write fetches a fresh CSRF token in memory. The browser never stores tokens in web storage. TanStack Query problem and job keys include account, tenant and session expiry.
 - src/app/globals.css contains both palettes, the 12-column layout, breakpoint gutters, focus styles and reduced-motion rules. The content area is capped at 1280 px.
-- src/components/ui/button.tsx is an adapted shadcn/ui primitive using Radix Slot. The drawer and dialogs use Radix. Three.js, Fiber and Drei are imported only in the lazy F5 scene; Recharts remains for later phases. The layout imports none of them.
+- src/components/ui/button.tsx is an adapted shadcn/ui primitive using Radix Slot. The drawer and dialogs use Radix. Three.js, Fiber and Drei are imported only in the lazy F5 scene; Recharts is lazy-loaded by F6 charts only when their evidence is present. The layout imports none of them.
 - The original F1 wireframe fixtures remain unused by the live application. src/generated/api.ts is the typed backend contract. The default API origin is http://127.0.0.1:8000.
 
-The F3 implementation is under src/components/problems. Its UI uses the generated API types in src/lib/problems. The server gateway rejects unexpected routes, query parameters and cross-origin writes. The existing auth proxy remains separate. F4 components live in src/components/jobs and use src/lib/jobs.ts. F5 components live in src/components/routing and their typed graph projection in src/lib/routing.ts. The proxy adds only three read routes (catalog, devices, experiment detail). No backend model or database migration is required for F3–F5.
+The F3 implementation is under src/components/problems. Its UI uses the generated API types in src/lib/problems. The server gateway rejects unexpected routes, query parameters and cross-origin writes. The existing auth proxy remains separate. F4 components live in src/components/jobs and use src/lib/jobs.ts. F5 components live in src/components/routing and their typed graph projection in src/lib/routing.ts. The proxy adds only three read routes (catalog, devices, experiment detail). F6 adds the analysis pages in src/components/analysis and src/lib/analysis.ts with a narrow read-only gateway. No backend model or database migration is required for F3–F6.
 
 ## Refresh the API contract
 

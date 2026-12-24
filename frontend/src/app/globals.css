@@ -1349,3 +1349,84 @@ button:disabled {
     padding: 8px;
   }
 }
+
+/* F6: evidence tables and bounded filters use the existing workspace tokens. */
+.analysis-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 16px;
+}
+.analysis-filters > * {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.analysis-filter-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+}
+.analysis-filter-form label {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.analysis-table th,
+.analysis-table td {
+  vertical-align: top;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.analysis-table th:first-child {
+  width: 29%;
+}
+.analysis-table .status {
+  white-space: normal;
+}
+.analysis-details {
+  margin-top: 8px;
+  font-size: 14px;
+  font-weight: 400;
+}
+.analysis-details summary {
+  cursor: pointer;
+  color: var(--primary);
+  overflow-wrap: anywhere;
+}
+.analysis-details .fact-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+.analysis-details .json-view {
+  max-width: 100%;
+}
+.analysis-cell {
+  min-width: 0;
+}
+.analysis-chart {
+  width: 100%;
+  min-width: 0;
+}
+.comparison-table {
+  width: 100%;
+  font-size: 14px;
+  text-align: left;
+}
+.comparison-table th,
+.comparison-table td {
+  border-bottom: 1px solid var(--border);
+  padding: 8px;
+}
+@media (max-width: 740px) {
+  .analysis-filters > * {
+    flex-basis: 100%;
+  }
+  .analysis-table th:first-child {
+    width: auto;
+  }
+  .analysis-cell {
+    text-align: right;
+  }
+  .analysis-chart {
+    display: none;
+  }
+}

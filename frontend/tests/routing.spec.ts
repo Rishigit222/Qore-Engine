@@ -187,7 +187,7 @@ test("F5 actual saved job decision replay, alternative solver, recoverable evide
   } else {
     expect(process.env.QX_REQUIRE_WEBGL).not.toBe("1");
   }
-  expect((await page.request.get("/api/v1/experiments")).status()).toBe(404);
+  expect((await page.request.get("/api/v1/experiments")).status()).toBe(200);
   expect((await page.request.get("/api/v1/solvers?limit=1")).status()).toBe(
     422,
   );

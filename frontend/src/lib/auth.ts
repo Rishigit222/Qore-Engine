@@ -13,6 +13,9 @@ export type WorkspacePath =
   | "/problems"
   | "/problems/new"
   | `/problems/${string}`
+  | "/solvers"
+  | "/experiments"
+  | "/benchmarks"
   | "/jobs"
   | `/jobs/${string}`;
 export function destination(value: unknown): WorkspacePath {
@@ -20,7 +23,10 @@ export function destination(value: unknown): WorkspacePath {
     value === "/settings" ||
     value === "/problems" ||
     value === "/problems/new" ||
-    value === "/jobs"
+    value === "/jobs" ||
+    value === "/solvers" ||
+    value === "/experiments" ||
+    value === "/benchmarks"
   )
     return value;
   if (

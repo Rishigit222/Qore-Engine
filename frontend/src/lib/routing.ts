@@ -21,7 +21,7 @@ export type RoutingNode = {
   jobSolver: boolean;
 };
 
-function backendKind(
+export function backendKind(
   id: string,
   backendId: string | undefined,
   catalog: readonly CatalogEntry[],

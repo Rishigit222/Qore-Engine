@@ -53,9 +53,9 @@ const groups = [
   {
     title: "Analysis",
     items: [
-      ["Solvers", Cpu, null],
-      ["Experiments", FlaskConical, null],
-      ["Benchmarks", ChartNoAxesColumn, null],
+      ["Solvers", Cpu, "/solvers"],
+      ["Experiments", FlaskConical, "/experiments"],
+      ["Benchmarks", ChartNoAxesColumn, "/benchmarks"],
     ],
   },
 ] as const;
@@ -81,34 +81,23 @@ function Navigation({
         {groups.map((group) => (
           <div key={group.title} className="nav-group">
             <p className="caption">{group.title}</p>
-            {group.items.map(([name, Icon, href]) =>
-              href ? (
-                <Link
-                  prefetch={false}
-                  key={name}
-                  href={href}
-                  aria-current={
-                    route === href ||
-                    (href !== "/" && route.startsWith(href + "/"))
-                      ? "page"
-                      : undefined
-                  }
-                  onClick={close}
-                >
-                  <Icon />
-                  {name}
-                </Link>
-              ) : (
-                <span
-                  key={name}
-                  aria-disabled="true"
-                  title="Available in a later phase"
-                >
-                  <Icon />
-                  {name}
-                </span>
-              ),
-            )}
+            {group.items.map(([name, Icon, href]) => (
+              <Link
+                prefetch={false}
+                key={name}
+                href={href}
+                aria-current={
+                  route === href ||
+                  (href !== "/" && route.startsWith(href + "/"))
+                    ? "page"
+                    : undefined
+                }
+                onClick={close}
+              >
+                <Icon aria-hidden="true" />
+                {name}
+              </Link>
+            ))}
           </div>
         ))}
         <Link
@@ -187,7 +176,13 @@ export function Shell({
                       ? "Problems"
                       : route.startsWith("/jobs")
                         ? "Jobs"
-                        : "Overview"}
+                        : route === "/solvers"
+                          ? "Solvers"
+                          : route === "/experiments"
+                            ? "Experiments"
+                            : route === "/benchmarks"
+                              ? "Benchmarks"
+                              : "Overview"}
                 </strong>
               </div>
               <div className="flex items-center gap-4">

@@ -10,7 +10,7 @@ const headers = {
 const maxBytes = 2 * 1024 * 1024;
 const empty = (status: number) => new Response(null, { status, headers });
 
-// Explicit F3–F5 endpoint allowlist. No generic upstream or direct compute proxy.
+// Explicit F3–F6 endpoint allowlist. No generic upstream or direct compute proxy.
 function allowed(parts: string[], method: "GET" | "POST") {
   const [group, id, action] = parts;
   if (method === "GET")
@@ -20,7 +20,11 @@ function allowed(parts: string[], method: "GET" | "POST") {
       ((group === "executions" || group === "experiments") &&
         parts.length === 2 &&
         uuidPattern.test(id)) ||
-      (group === "solvers" && parts.length === 1) ||
+      ((group === "solvers" || group === "experiments") &&
+        parts.length === 1) ||
+      (group === "analytics" &&
+        parts.length === 2 &&
+        ["routing", "benchmarks"].includes(id)) ||
       (group === "quantum" && parts.length === 2 && id === "devices")
     );
   return (
@@ -58,13 +62,18 @@ export async function GET(req: NextRequest, ctx: Context) {
   if (!allowed(resource, "GET")) return empty(404);
   const query = new URLSearchParams();
   for (const [name, value] of req.nextUrl.searchParams) {
-    if (
-      resource.length !== 1 ||
-      !["problems", "jobs"].includes(resource[0]) ||
-      !["limit", "offset"].includes(name) ||
-      !/^\d{1,10}$/.test(value) ||
-      query.has(name)
-    )
+    const group = resource[0];
+    const listing =
+      resource.length === 1 &&
+      ["problems", "jobs", "experiments"].includes(group);
+    const pagination =
+      ["limit", "offset"].includes(name) && /^\d{1,10}$/.test(value);
+    const experimentFilter =
+      group === "experiments" &&
+      ((name === "kind" &&
+        ["decision", "job", "benchmark", "execution"].includes(value)) ||
+        (name === "problem_id" && uuidPattern.test(value)));
+    if (!listing || query.has(name) || !(pagination || experimentFilter))
       return empty(422);
     query.set(name, value);
   }

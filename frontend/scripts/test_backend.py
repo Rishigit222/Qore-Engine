@@ -7,6 +7,8 @@ from threading import Event, Thread
 from dataclasses import replace
 from time import monotonic
 from threading import Lock
+from uuid import UUID
+from pydantic import TypeAdapter
 
 root = Path(__file__).resolve().parents[2] / "backend"
 os.chdir(root)
@@ -24,6 +26,12 @@ from app.repositories.auth import Accounts
 from app.schemas.auth import Login
 from app.services.auth import provision
 from app.worker import once
+from app.compiler.confirmation import Review, confirm
+from app.repositories.executions import Executions
+from app.repositories.problems import Problems
+from app.routing.benchmarks import benchmark
+from app.schemas.documents import CreateDocument
+from app.services.problems import ProblemService
 
 
 def run() -> None:
@@ -68,6 +76,45 @@ def run() -> None:
     finally:
         db.dispose()
     app = create_app(config)
+    # An isolated test account gets real, reproducible offline benchmark runs.
+    # No fabricated observations, no production data, and no paid adapter.
+    bench_tenant = os.environ.get("QX_TEST_BENCH_TENANT")
+    if bench_tenant:
+        tenant = UUID(bench_tenant)
+        db = app.state.dependencies.database
+        user = provision(
+            Accounts(db),
+            Login.model_validate(
+                {
+                    "tenant_id": tenant,
+                    "username": "qx.bench",
+                    "password": os.environ["QX_TEST_PASSWORD"],
+                }
+            ),
+            "operator",
+        )
+        draft = TypeAdapter(CreateDocument).validate_json(
+            (root / "examples" / "classical-feasible.json").read_text()
+        )
+        with db.session() as session:
+            service = ProblemService(Problems(session, tenant))
+            document = service.create(draft)
+            confirm(
+                service,
+                user,
+                Review(
+                    problem_id=document.problem_id,
+                    reviewed_problem=draft,
+                    confirmed=True,
+                ),
+            )
+        rows = benchmark(
+            Executions(db, tenant, user),
+            app.state.dependencies.solvers,
+            document.problem_id,
+        )
+        if not rows:
+            raise RuntimeError("Real benchmark fixture returned no observations")
 
     class DelayedMockQueue(MockQueue):
         """A test-only transport. Hold each delivery briefly for UI cancellation."""

@@ -1,6 +1,6 @@
 # Project QX v0.17.0 — Production infrastructure and security
 
-The [frontend setup guide](frontend/README.md) covers F5 problem creation, review, job execution, independent verification, routing graphs and browser tests.
+The [frontend setup guide](frontend/README.md) covers F6 problem creation, review, job execution, independent verification, routing graphs, solver catalog, experiment history, benchmarks and browser tests.
 
 See the [production runbook](docs/production.md) for roles, limits and AWS setup.
 See the [specification](docs/QX_SPEC.md), [QX-IR and migration guide](docs/qx-ir.md),
